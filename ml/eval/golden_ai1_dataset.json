@@ -1,0 +1,901 @@
+[
+  {
+    "case_id": "AI1-01",
+    "category": "text_single",
+    "raw_text": "Còn 4 phần cơm gà xối mỡ, nhận món từ 18h đến 20h tối nay.",
+    "audio_path": null,
+    "audio_mime_type": null,
+    "reference_server_time": "2026-11-28T17:30:00+07:00",
+    "menu_catalog": [
+      {
+        "id": "11111111-1111-4111-8111-000000000001",
+        "name": "Cơm sườn bì chả",
+        "description": "Cơm tấm sườn nướng, bì, chả trứng, nước mắm",
+        "category": "RICE",
+        "original_price": 45000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["cơm tấm", "sườn heo", "chả trứng", "nước mắm"],
+        "base_allergens": ["Eggs (Trứng)", "Fish (Cá/Nước mắm)"]
+      },
+      {
+        "id": "11111111-1111-4111-8111-000000000004",
+        "name": "Cơm gà xối mỡ",
+        "description": "Cơm chiên trứng, đùi gà xối mỡ, nước tương",
+        "category": "RICE",
+        "original_price": 48000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["cơm chiên", "đùi gà", "nước tương"],
+        "base_allergens": ["Soybeans (Đậu nành)"]
+      }
+    ],
+    "expected": {
+      "pickup_start": "18:00:00",
+      "pickup_end": "20:00:00",
+      "items": [
+        {
+          "matched_menu_id": "11111111-1111-4111-8111-000000000004",
+          "dish_name": "Cơm gà xối mỡ",
+          "quantity": 4,
+          "original_price": 48000.0,
+          "override_discounted_price": null,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Soybeans (Đậu nành)", "source": "INFERRED" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "AI1-02",
+    "category": "text_single",
+    "raw_text": "Cuối ca dư 6 ly trà sữa trân châu đường đen, lấy từ 19h30 đến 21h.",
+    "audio_path": null,
+    "audio_mime_type": null,
+    "reference_server_time": "2026-11-28T19:00:00+07:00",
+    "menu_catalog": [
+      {
+        "id": "22222222-2222-4222-8222-000000000003",
+        "name": "Trà sữa trân châu đường đen",
+        "description": "Trà đen ủ lạnh, sữa tươi thanh trùng, trân châu đường đen",
+        "category": "BEVERAGE",
+        "original_price": 35000.0,
+        "dietary_type": "VEGETARIAN",
+        "standard_ingredients": ["trà đen", "sữa tươi", "trân châu"],
+        "base_allergens": ["Milk/Dairy (Sữa)"]
+      },
+      {
+        "id": "22222222-2222-4222-8222-000000000004",
+        "name": "Bánh flan caramel",
+        "description": "Bánh flan trứng gà sữa đặc mềm mịn",
+        "category": "BAKERY",
+        "original_price": 25000.0,
+        "dietary_type": "VEGETARIAN",
+        "standard_ingredients": ["trứng gà", "sữa đặc", "đường caramel"],
+        "base_allergens": ["Eggs (Trứng)", "Milk/Dairy (Sữa)"]
+      }
+    ],
+    "expected": {
+      "pickup_start": "19:30:00",
+      "pickup_end": "21:00:00",
+      "items": [
+        {
+          "matched_menu_id": "22222222-2222-4222-8222-000000000003",
+          "dish_name": "Trà sữa trân châu đường đen",
+          "quantity": 6,
+          "original_price": 35000.0,
+          "override_discounted_price": null,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Milk/Dairy (Sữa)", "source": "INFERRED" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "AI1-03",
+    "category": "text_batch",
+    "raw_text": "Còn 5 cơm sườn chả, 3 bún thịt nướng có đậu phộng rang, xả từ giờ đến 3h chiều, bún bán 20 cành.",
+    "audio_path": null,
+    "audio_mime_type": null,
+    "reference_server_time": "2026-11-28T13:55:00+07:00",
+    "menu_catalog": [
+      {
+        "id": "11111111-1111-4111-8111-000000000001",
+        "name": "Cơm sườn bì chả",
+        "description": "Cơm tấm sườn nướng, bì, chả trứng, nước mắm",
+        "category": "RICE",
+        "original_price": 45000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["cơm tấm", "sườn heo", "chả trứng", "nước mắm"],
+        "base_allergens": ["Eggs (Trứng)", "Fish (Cá/Nước mắm)"]
+      },
+      {
+        "id": "11111111-1111-4111-8111-000000000002",
+        "name": "Bún thịt nướng",
+        "description": "Bún tươi, thịt heo nướng, đồ chua, nước mắm",
+        "category": "NOODLES",
+        "original_price": 40000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["bún tươi", "thịt heo nướng", "đồ chua", "nước mắm"],
+        "base_allergens": ["Fish (Cá/Nước mắm)"]
+      }
+    ],
+    "expected": {
+      "pickup_start": "13:55:00",
+      "pickup_end": "15:00:00",
+      "items": [
+        {
+          "matched_menu_id": "11111111-1111-4111-8111-000000000001",
+          "dish_name": "Cơm sườn bì chả",
+          "quantity": 5,
+          "original_price": 45000.0,
+          "override_discounted_price": null,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Eggs (Trứng)", "source": "INFERRED" },
+            { "allergen": "Fish (Cá/Nước mắm)", "source": "INFERRED" }
+          ]
+        },
+        {
+          "matched_menu_id": "11111111-1111-4111-8111-000000000002",
+          "dish_name": "Bún thịt nướng",
+          "quantity": 3,
+          "original_price": 40000.0,
+          "override_discounted_price": 20000.0,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Peanuts (Đậu phộng)", "source": "EXPLICIT" },
+            { "allergen": "Fish (Cá/Nước mắm)", "source": "INFERRED" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "AI1-04",
+    "category": "text_batch",
+    "raw_text": "Dư 4 ổ bánh mì thịt chả, 2 hộp bánh bông lan trứng muối và 3 bánh flan, bán từ 17h30 đến 19h30.",
+    "audio_path": null,
+    "audio_mime_type": null,
+    "reference_server_time": "2026-11-28T17:00:00+07:00",
+    "menu_catalog": [
+      {
+        "id": "22222222-2222-4222-8222-000000000001",
+        "name": "Bánh mì thịt chả",
+        "description": "Bánh mì giòn kẹp pate, thịt nguội, chả lụa, sốt bơ trứng",
+        "category": "BAKERY",
+        "original_price": 30000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["bánh mì bột mì", "pate", "chả lụa", "sốt bơ trứng"],
+        "base_allergens": ["Cereals containing gluten (Bột mì/Bánh mì)", "Eggs (Trứng)"]
+      },
+      {
+        "id": "22222222-2222-4222-8222-000000000002",
+        "name": "Bánh bông lan trứng muối",
+        "description": "Bông lan mềm, trứng muối, chà bông, sốt dầu trứng, phô mai",
+        "category": "BAKERY",
+        "original_price": 65000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["bột mì", "trứng muối", "sốt dầu trứng", "phô mai"],
+        "base_allergens": ["Cereals containing gluten (Bột mì/Bánh mì)", "Eggs (Trứng)", "Milk/Dairy (Sữa)"]
+      },
+      {
+        "id": "22222222-2222-4222-8222-000000000004",
+        "name": "Bánh flan caramel",
+        "description": "Bánh flan trứng gà sữa đặc mềm mịn",
+        "category": "BAKERY",
+        "original_price": 25000.0,
+        "dietary_type": "VEGETARIAN",
+        "standard_ingredients": ["trứng gà", "sữa đặc", "đường caramel"],
+        "base_allergens": ["Eggs (Trứng)", "Milk/Dairy (Sữa)"]
+      }
+    ],
+    "expected": {
+      "pickup_start": "17:30:00",
+      "pickup_end": "19:30:00",
+      "items": [
+        {
+          "matched_menu_id": "22222222-2222-4222-8222-000000000001",
+          "dish_name": "Bánh mì thịt chả",
+          "quantity": 4,
+          "original_price": 30000.0,
+          "override_discounted_price": null,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Cereals containing gluten (Bột mì/Bánh mì)", "source": "INFERRED" },
+            { "allergen": "Eggs (Trứng)", "source": "INFERRED" }
+          ]
+        },
+        {
+          "matched_menu_id": "22222222-2222-4222-8222-000000000002",
+          "dish_name": "Bánh bông lan trứng muối",
+          "quantity": 2,
+          "original_price": 65000.0,
+          "override_discounted_price": null,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Cereals containing gluten (Bột mì/Bánh mì)", "source": "INFERRED" },
+            { "allergen": "Eggs (Trứng)", "source": "EXPLICIT" },
+            { "allergen": "Milk/Dairy (Sữa)", "source": "INFERRED" }
+          ]
+        },
+        {
+          "matched_menu_id": "22222222-2222-4222-8222-000000000004",
+          "dish_name": "Bánh flan caramel",
+          "quantity": 3,
+          "original_price": 25000.0,
+          "override_discounted_price": null,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Eggs (Trứng)", "source": "INFERRED" },
+            { "allergen": "Milk/Dairy (Sữa)", "source": "INFERRED" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "AI1-05",
+    "category": "text_batch",
+    "raw_text": "Còn 3 tô phở bò tái nạm với 2 phần gỏi cuốn tôm thịt, nhận từ 20h đến 21h30, gỏi cuốn xả 15k.",
+    "audio_path": null,
+    "audio_mime_type": null,
+    "reference_server_time": "2026-11-28T19:45:00+07:00",
+    "menu_catalog": [
+      {
+        "id": "11111111-1111-4111-8111-000000000003",
+        "name": "Phở bò tái nạm",
+        "description": "Phở nước dùng xương bò truyền thống, thịt bò tái nạm",
+        "category": "NOODLES",
+        "original_price": 55000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["bánh phở", "thịt bò", "nước dùng xương", "nước mắm"],
+        "base_allergens": ["Fish (Cá/Nước mắm)"]
+      },
+      {
+        "id": "11111111-1111-4111-8111-000000000006",
+        "name": "Gỏi cuốn tôm thịt",
+        "description": "Gỏi cuốn tươi kèm tương đậu phộng béo ngậy",
+        "category": "OTHER",
+        "original_price": 30000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["bánh tráng", "tôm luộc", "thịt heo", "tương đậu phộng"],
+        "base_allergens": ["Crustaceans (Tôm/Cua)", "Peanuts (Đậu phộng)"]
+      }
+    ],
+    "expected": {
+      "pickup_start": "20:00:00",
+      "pickup_end": "21:30:00",
+      "items": [
+        {
+          "matched_menu_id": "11111111-1111-4111-8111-000000000003",
+          "dish_name": "Phở bò tái nạm",
+          "quantity": 3,
+          "original_price": 55000.0,
+          "override_discounted_price": null,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Fish (Cá/Nước mắm)", "source": "INFERRED" }
+          ]
+        },
+        {
+          "matched_menu_id": "11111111-1111-4111-8111-000000000006",
+          "dish_name": "Gỏi cuốn tôm thịt",
+          "quantity": 2,
+          "original_price": 30000.0,
+          "override_discounted_price": 15000.0,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Crustaceans (Tôm/Cua)", "source": "EXPLICIT" },
+            { "allergen": "Peanuts (Đậu phộng)", "source": "INFERRED" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "AI1-06",
+    "category": "slang_price",
+    "raw_text": "Còn 5 hộp xôi mặn thập cẩm bán nhanh hai chục một hộp, lấy từ 18h đến 19h30.",
+    "audio_path": null,
+    "audio_mime_type": null,
+    "reference_server_time": "2026-11-28T17:45:00+07:00",
+    "menu_catalog": [
+      {
+        "id": "22222222-2222-4222-8222-000000000005",
+        "name": "Xôi mặn thập cẩm",
+        "description": "Xôi nếp dẻo, chả lụa, lạp xưởng, trứng cút, nước tương",
+        "category": "RICE",
+        "original_price": 35000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["nếp", "chả lụa", "lạp xưởng", "trứng cút", "nước tương"],
+        "base_allergens": ["Eggs (Trứng)", "Soybeans (Đậu nành)"]
+      }
+    ],
+    "expected": {
+      "pickup_start": "18:00:00",
+      "pickup_end": "19:30:00",
+      "items": [
+        {
+          "matched_menu_id": "22222222-2222-4222-8222-000000000005",
+          "dish_name": "Xôi mặn thập cẩm",
+          "quantity": 5,
+          "original_price": 35000.0,
+          "override_discounted_price": 20000.0,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Eggs (Trứng)", "source": "INFERRED" },
+            { "allergen": "Soybeans (Đậu nành)", "source": "INFERRED" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "AI1-07",
+    "category": "slang_price",
+    "raw_text": "Dư 3 phần cơm sườn bì chả xả 25 cành mỗi phần, lấy từ 14h đến 16h.",
+    "audio_path": null,
+    "audio_mime_type": null,
+    "reference_server_time": "2026-11-28T13:50:00+07:00",
+    "menu_catalog": [
+      {
+        "id": "11111111-1111-4111-8111-000000000001",
+        "name": "Cơm sườn bì chả",
+        "description": "Cơm tấm sườn nướng, bì, chả trứng, nước mắm",
+        "category": "RICE",
+        "original_price": 45000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["cơm tấm", "sườn heo", "chả trứng", "nước mắm"],
+        "base_allergens": ["Eggs (Trứng)", "Fish (Cá/Nước mắm)"]
+      }
+    ],
+    "expected": {
+      "pickup_start": "14:00:00",
+      "pickup_end": "16:00:00",
+      "items": [
+        {
+          "matched_menu_id": "11111111-1111-4111-8111-000000000001",
+          "dish_name": "Cơm sườn bì chả",
+          "quantity": 3,
+          "original_price": 45000.0,
+          "override_discounted_price": 25000.0,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Eggs (Trứng)", "source": "INFERRED" },
+            { "allergen": "Fish (Cá/Nước mắm)", "source": "INFERRED" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "AI1-08",
+    "category": "slang_price",
+    "raw_text": "Còn 4 phần bún đậu mắm tôm bán 30k một mẹt, nhận từ 18h30 đến 20h30.",
+    "audio_path": null,
+    "audio_mime_type": null,
+    "reference_server_time": "2026-11-28T18:00:00+07:00",
+    "menu_catalog": [
+      {
+        "id": "11111111-1111-4111-8111-000000000005",
+        "name": "Bún đậu mắm tôm",
+        "description": "Bún lá, đậu hũ chiên giòn, chả cốm, mắm tôm chanh ớt",
+        "category": "NOODLES",
+        "original_price": 50000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["bún lá", "đậu hũ chiên", "chả cốm", "mắm tôm"],
+        "base_allergens": ["Soybeans (Đậu nành)", "Crustaceans (Tôm/Cua)"]
+      }
+    ],
+    "expected": {
+      "pickup_start": "18:30:00",
+      "pickup_end": "20:30:00",
+      "items": [
+        {
+          "matched_menu_id": "11111111-1111-4111-8111-000000000005",
+          "dish_name": "Bún đậu mắm tôm",
+          "quantity": 4,
+          "original_price": 50000.0,
+          "override_discounted_price": 30000.0,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Soybeans (Đậu nành)", "source": "INFERRED" },
+            { "allergen": "Crustaceans (Tôm/Cua)", "source": "EXPLICIT" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "AI1-09",
+    "category": "relative_time",
+    "raw_text": "Còn 5 ổ bánh mì thịt chả, xả từ giờ trong 1 tiếng rưỡi nữa.",
+    "audio_path": null,
+    "audio_mime_type": null,
+    "reference_server_time": "2026-11-28T16:15:00+07:00",
+    "menu_catalog": [
+      {
+        "id": "22222222-2222-4222-8222-000000000001",
+        "name": "Bánh mì thịt chả",
+        "description": "Bánh mì giòn kẹp pate, thịt nguội, chả lụa, sốt bơ trứng",
+        "category": "BAKERY",
+        "original_price": 30000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["bánh mì bột mì", "pate", "chả lụa", "sốt bơ trứng"],
+        "base_allergens": ["Cereals containing gluten (Bột mì/Bánh mì)", "Eggs (Trứng)"]
+      }
+    ],
+    "expected": {
+      "pickup_start": "16:15:00",
+      "pickup_end": "17:45:00",
+      "items": [
+        {
+          "matched_menu_id": "22222222-2222-4222-8222-000000000001",
+          "dish_name": "Bánh mì thịt chả",
+          "quantity": 5,
+          "original_price": 30000.0,
+          "override_discounted_price": null,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Cereals containing gluten (Bột mì/Bánh mì)", "source": "INFERRED" },
+            { "allergen": "Eggs (Trứng)", "source": "INFERRED" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "AI1-10",
+    "category": "relative_time",
+    "raw_text": "Còn 3 tô phở bò tái nạm, lấy từ 7h tối tới 9h30 tối nay.",
+    "audio_path": null,
+    "audio_mime_type": null,
+    "reference_server_time": "2026-11-28T18:20:00+07:00",
+    "menu_catalog": [
+      {
+        "id": "11111111-1111-4111-8111-000000000003",
+        "name": "Phở bò tái nạm",
+        "description": "Phở nước dùng xương bò truyền thống, thịt bò tái nạm",
+        "category": "NOODLES",
+        "original_price": 55000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["bánh phở", "thịt bò", "nước dùng xương", "nước mắm"],
+        "base_allergens": ["Fish (Cá/Nước mắm)"]
+      }
+    ],
+    "expected": {
+      "pickup_start": "19:00:00",
+      "pickup_end": "21:30:00",
+      "items": [
+        {
+          "matched_menu_id": "11111111-1111-4111-8111-000000000003",
+          "dish_name": "Phở bò tái nạm",
+          "quantity": 3,
+          "original_price": 55000.0,
+          "override_discounted_price": null,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Fish (Cá/Nước mắm)", "source": "INFERRED" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "AI1-11",
+    "category": "allergen_implicit",
+    "raw_text": "Còn 4 phần bún đậu mắm tôm, nhận từ 19h đến 20h30.",
+    "audio_path": null,
+    "audio_mime_type": null,
+    "reference_server_time": "2026-11-28T18:30:00+07:00",
+    "menu_catalog": [
+      {
+        "id": "11111111-1111-4111-8111-000000000005",
+        "name": "Bún đậu mắm tôm",
+        "description": "Bún lá, đậu hũ chiên giòn, chả cốm, mắm tôm chanh ớt",
+        "category": "NOODLES",
+        "original_price": 50000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["bún lá", "đậu hũ chiên", "chả cốm", "mắm tôm"],
+        "base_allergens": ["Soybeans (Đậu nành)", "Crustaceans (Tôm/Cua)"]
+      }
+    ],
+    "expected": {
+      "pickup_start": "19:00:00",
+      "pickup_end": "20:30:00",
+      "items": [
+        {
+          "matched_menu_id": "11111111-1111-4111-8111-000000000005",
+          "dish_name": "Bún đậu mắm tôm",
+          "quantity": 4,
+          "original_price": 50000.0,
+          "override_discounted_price": null,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Soybeans (Đậu nành)", "source": "INFERRED" },
+            { "allergen": "Crustaceans (Tôm/Cua)", "source": "EXPLICIT" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "AI1-12",
+    "category": "allergen_implicit",
+    "raw_text": "Còn 3 hộp bánh bông lan trứng muối có rắc thêm mè rang và hạnh nhân, lấy từ 17h đến 19h.",
+    "audio_path": null,
+    "audio_mime_type": null,
+    "reference_server_time": "2026-11-28T16:40:00+07:00",
+    "menu_catalog": [
+      {
+        "id": "22222222-2222-4222-8222-000000000002",
+        "name": "Bánh bông lan trứng muối",
+        "description": "Bông lan mềm, trứng muối, chà bông, sốt dầu trứng, phô mai",
+        "category": "BAKERY",
+        "original_price": 65000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["bột mì", "trứng muối", "sốt dầu trứng", "phô mai"],
+        "base_allergens": ["Cereals containing gluten (Bột mì/Bánh mì)", "Eggs (Trứng)", "Milk/Dairy (Sữa)"]
+      }
+    ],
+    "expected": {
+      "pickup_start": "17:00:00",
+      "pickup_end": "19:00:00",
+      "items": [
+        {
+          "matched_menu_id": "22222222-2222-4222-8222-000000000002",
+          "dish_name": "Bánh bông lan trứng muối",
+          "quantity": 3,
+          "original_price": 65000.0,
+          "override_discounted_price": null,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Sesame (Mè/Vừng)", "source": "EXPLICIT" },
+            { "allergen": "Tree nuts (Hạt cây: Điều, Hạnh nhân...)", "source": "EXPLICIT" },
+            { "allergen": "Eggs (Trứng)", "source": "EXPLICIT" },
+            { "allergen": "Cereals containing gluten (Bột mì/Bánh mì)", "source": "INFERRED" },
+            { "allergen": "Milk/Dairy (Sữa)", "source": "INFERRED" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "AI1-13",
+    "category": "allergen_implicit",
+    "raw_text": "Còn 5 bánh mì thịt chả có thêm trứng ốp la và nước tương đậu nành, xả 18k từ 18h đến 20h.",
+    "audio_path": null,
+    "audio_mime_type": null,
+    "reference_server_time": "2026-11-28T17:40:00+07:00",
+    "menu_catalog": [
+      {
+        "id": "22222222-2222-4222-8222-000000000001",
+        "name": "Bánh mì thịt chả",
+        "description": "Bánh mì giòn kẹp pate, thịt nguội, chả lụa, sốt bơ trứng",
+        "category": "BAKERY",
+        "original_price": 30000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["bánh mì bột mì", "pate", "chả lụa", "sốt bơ trứng"],
+        "base_allergens": ["Cereals containing gluten (Bột mì/Bánh mì)", "Eggs (Trứng)"]
+      }
+    ],
+    "expected": {
+      "pickup_start": "18:00:00",
+      "pickup_end": "20:00:00",
+      "items": [
+        {
+          "matched_menu_id": "22222222-2222-4222-8222-000000000001",
+          "dish_name": "Bánh mì thịt chả",
+          "quantity": 5,
+          "original_price": 30000.0,
+          "override_discounted_price": 18000.0,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Eggs (Trứng)", "source": "EXPLICIT" },
+            { "allergen": "Soybeans (Đậu nành)", "source": "EXPLICIT" },
+            { "allergen": "Cereals containing gluten (Bột mì/Bánh mì)", "source": "INFERRED" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "AI1-14",
+    "category": "out_of_menu",
+    "raw_text": "Còn 4 hộp mì xào hải sản nghêu sò đặc biệt hôm nay, giá gốc 60k bán xả 30k từ 19h đến 21h.",
+    "audio_path": null,
+    "audio_mime_type": null,
+    "reference_server_time": "2026-11-28T18:45:00+07:00",
+    "menu_catalog": [
+      {
+        "id": "11111111-1111-4111-8111-000000000001",
+        "name": "Cơm sườn bì chả",
+        "description": "Cơm tấm sườn nướng, bì, chả trứng, nước mắm",
+        "category": "RICE",
+        "original_price": 45000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["cơm tấm", "sườn heo", "chả trứng", "nước mắm"],
+        "base_allergens": ["Eggs (Trứng)", "Fish (Cá/Nước mắm)"]
+      }
+    ],
+    "expected": {
+      "pickup_start": "19:00:00",
+      "pickup_end": "21:00:00",
+      "items": [
+        {
+          "matched_menu_id": null,
+          "dish_name": "Mì xào hải sản nghêu sò",
+          "quantity": 4,
+          "original_price": 60000.0,
+          "override_discounted_price": 30000.0,
+          "expect_missing_warning": true,
+          "expected_allergens": [
+            { "allergen": "Molluscs (Nhuyễn thể: Nghêu/Sò/Ốc)", "source": "EXPLICIT" },
+            { "allergen": "Cereals containing gluten (Bột mì/Bánh mì)", "source": "INFERRED" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "AI1-15",
+    "category": "out_of_menu",
+    "raw_text": "Còn 5 ly chè đậu xanh nước cốt dừa có đậu phộng rang, giá gốc 25k xả 15k, nhận từ 17h đến 19h.",
+    "audio_path": null,
+    "audio_mime_type": null,
+    "reference_server_time": "2026-11-28T16:30:00+07:00",
+    "menu_catalog": [],
+    "expected": {
+      "pickup_start": "17:00:00",
+      "pickup_end": "19:00:00",
+      "items": [
+        {
+          "matched_menu_id": null,
+          "dish_name": "Chè đậu xanh nước cốt dừa",
+          "quantity": 5,
+          "original_price": 25000.0,
+          "override_discounted_price": 15000.0,
+          "expect_missing_warning": true,
+          "expected_allergens": [
+            { "allergen": "Peanuts (Đậu phộng)", "source": "EXPLICIT" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "AI1-16",
+    "category": "ambiguous_qty",
+    "raw_text": "Còn mấy ổ bánh mì thịt chả cuối ngày, bán từ 18h đến 20h.",
+    "audio_path": null,
+    "audio_mime_type": null,
+    "reference_server_time": "2026-11-28T17:45:00+07:00",
+    "menu_catalog": [
+      {
+        "id": "22222222-2222-4222-8222-000000000001",
+        "name": "Bánh mì thịt chả",
+        "description": "Bánh mì giòn kẹp pate, thịt nguội, chả lụa, sốt bơ trứng",
+        "category": "BAKERY",
+        "original_price": 30000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["bánh mì bột mì", "pate", "chả lụa", "sốt bơ trứng"],
+        "base_allergens": ["Cereals containing gluten (Bột mì/Bánh mì)", "Eggs (Trứng)"]
+      }
+    ],
+    "expected": {
+      "pickup_start": "18:00:00",
+      "pickup_end": "20:00:00",
+      "items": [
+        {
+          "matched_menu_id": "22222222-2222-4222-8222-000000000001",
+          "dish_name": "Bánh mì thịt chả",
+          "quantity": null,
+          "original_price": 30000.0,
+          "override_discounted_price": null,
+          "expect_missing_warning": true,
+          "expected_allergens": [
+            { "allergen": "Cereals containing gluten (Bột mì/Bánh mì)", "source": "INFERRED" },
+            { "allergen": "Eggs (Trứng)", "source": "INFERRED" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "AI1-17",
+    "category": "ambiguous_qty",
+    "raw_text": "Còn vài phần cơm sườn bì chả xả nhanh từ 19h đến 21h.",
+    "audio_path": null,
+    "audio_mime_type": null,
+    "reference_server_time": "2026-11-28T18:45:00+07:00",
+    "menu_catalog": [
+      {
+        "id": "11111111-1111-4111-8111-000000000001",
+        "name": "Cơm sườn bì chả",
+        "description": "Cơm tấm sườn nướng, bì, chả trứng, nước mắm",
+        "category": "RICE",
+        "original_price": 45000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["cơm tấm", "sườn heo", "chả trứng", "nước mắm"],
+        "base_allergens": ["Eggs (Trứng)", "Fish (Cá/Nước mắm)"]
+      }
+    ],
+    "expected": {
+      "pickup_start": "19:00:00",
+      "pickup_end": "21:00:00",
+      "items": [
+        {
+          "matched_menu_id": "11111111-1111-4111-8111-000000000001",
+          "dish_name": "Cơm sườn bì chả",
+          "quantity": null,
+          "original_price": 45000.0,
+          "override_discounted_price": null,
+          "expect_missing_warning": true,
+          "expected_allergens": [
+            { "allergen": "Eggs (Trứng)", "source": "INFERRED" },
+            { "allergen": "Fish (Cá/Nước mắm)", "source": "INFERRED" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "AI1-18",
+    "category": "audio_clip",
+    "raw_text": null,
+    "audio_path": "audio/sample_01.m4a",
+    "audio_mime_type": "audio/mp4",
+    "reference_server_time": "2026-11-28T13:55:00+07:00",
+    "menu_catalog": [
+      {
+        "id": "11111111-1111-4111-8111-000000000001",
+        "name": "Cơm sườn bì chả",
+        "description": "Cơm tấm sườn nướng, bì, chả trứng, nước mắm",
+        "category": "RICE",
+        "original_price": 45000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["cơm tấm", "sườn heo", "chả trứng", "nước mắm"],
+        "base_allergens": ["Eggs (Trứng)", "Fish (Cá/Nước mắm)"]
+      },
+      {
+        "id": "11111111-1111-4111-8111-000000000002",
+        "name": "Bún thịt nướng",
+        "description": "Bún tươi, thịt heo nướng, đồ chua, nước mắm",
+        "category": "NOODLES",
+        "original_price": 40000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["bún tươi", "thịt heo nướng", "đồ chua", "nước mắm"],
+        "base_allergens": ["Fish (Cá/Nước mắm)"]
+      }
+    ],
+    "expected": {
+      "pickup_start": "13:55:00",
+      "pickup_end": "15:00:00",
+      "items": [
+        {
+          "matched_menu_id": "11111111-1111-4111-8111-000000000001",
+          "dish_name": "Cơm sườn bì chả",
+          "quantity": 5,
+          "original_price": 45000.0,
+          "override_discounted_price": null,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Eggs (Trứng)", "source": "INFERRED" },
+            { "allergen": "Fish (Cá/Nước mắm)", "source": "INFERRED" }
+          ]
+        },
+        {
+          "matched_menu_id": "11111111-1111-4111-8111-000000000002",
+          "dish_name": "Bún thịt nướng",
+          "quantity": 3,
+          "original_price": 40000.0,
+          "override_discounted_price": 20000.0,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Peanuts (Đậu phộng)", "source": "EXPLICIT" },
+            { "allergen": "Fish (Cá/Nước mắm)", "source": "INFERRED" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "AI1-19",
+    "category": "audio_clip",
+    "raw_text": null,
+    "audio_path": "audio/sample_02.wav",
+    "audio_mime_type": "audio/wav",
+    "reference_server_time": "2026-11-28T17:30:00+07:00",
+    "menu_catalog": [
+      {
+        "id": "22222222-2222-4222-8222-000000000001",
+        "name": "Bánh mì thịt chả",
+        "description": "Bánh mì giòn kẹp pate, thịt nguội, chả lụa, sốt bơ trứng",
+        "category": "BAKERY",
+        "original_price": 30000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["bánh mì bột mì", "pate", "chả lụa", "sốt bơ trứng"],
+        "base_allergens": ["Cereals containing gluten (Bột mì/Bánh mì)", "Eggs (Trứng)"]
+      }
+    ],
+    "expected": {
+      "pickup_start": "18:00:00",
+      "pickup_end": "20:00:00",
+      "items": [
+        {
+          "matched_menu_id": "22222222-2222-4222-8222-000000000001",
+          "dish_name": "Bánh mì thịt chả",
+          "quantity": 6,
+          "original_price": 30000.0,
+          "override_discounted_price": 15000.0,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Eggs (Trứng)", "source": "EXPLICIT" },
+            { "allergen": "Cereals containing gluten (Bột mì/Bánh mì)", "source": "INFERRED" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "AI1-20",
+    "category": "audio_clip",
+    "raw_text": "Nhớ ghi chú không hành lá",
+    "audio_path": "audio/sample_03.mp3",
+    "audio_mime_type": "audio/mpeg",
+    "reference_server_time": "2026-11-28T19:00:00+07:00",
+    "menu_catalog": [
+      {
+        "id": "11111111-1111-4111-8111-000000000003",
+        "name": "Phở bò tái nạm",
+        "description": "Phở nước dùng xương bò truyền thống, thịt bò tái nạm",
+        "category": "NOODLES",
+        "original_price": 55000.0,
+        "dietary_type": "NON_VEGAN",
+        "standard_ingredients": ["bánh phở", "thịt bò", "nước dùng xương", "nước mắm"],
+        "base_allergens": ["Fish (Cá/Nước mắm)"]
+      },
+      {
+        "id": "22222222-2222-4222-8222-000000000003",
+        "name": "Trà sữa trân châu đường đen",
+        "description": "Trà đen ủ lạnh, sữa tươi thanh trùng, trân châu đường đen",
+        "category": "BEVERAGE",
+        "original_price": 35000.0,
+        "dietary_type": "VEGETARIAN",
+        "standard_ingredients": ["trà đen", "sữa tươi", "trân châu"],
+        "base_allergens": ["Milk/Dairy (Sữa)"]
+      }
+    ],
+    "expected": {
+      "pickup_start": "19:00:00",
+      "pickup_end": "21:00:00",
+      "items": [
+        {
+          "matched_menu_id": "11111111-1111-4111-8111-000000000003",
+          "dish_name": "Phở bò tái nạm",
+          "quantity": 4,
+          "original_price": 55000.0,
+          "override_discounted_price": null,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Fish (Cá/Nước mắm)", "source": "INFERRED" }
+          ]
+        },
+        {
+          "matched_menu_id": "22222222-2222-4222-8222-000000000003",
+          "dish_name": "Trà sữa trân châu đường đen",
+          "quantity": 2,
+          "original_price": 35000.0,
+          "override_discounted_price": null,
+          "expect_missing_warning": false,
+          "expected_allergens": [
+            { "allergen": "Milk/Dairy (Sữa)", "source": "INFERRED" }
+          ]
+        }
+      ]
+    }
+  }
+]

@@ -14,7 +14,7 @@ Covers:
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -825,3 +825,297 @@ class TestQuickPostGuardsAndFailures:
                 owner_id=store_partner["user"].id,
                 raw_text="Còn 2 cơm gà",
             )
+
+
+# ==============================================================================
+# Additional Edge Cases: Parser Fallbacks, Dedup Order, Timezone & Boundaries
+# ==============================================================================
+class TestQuickPostAdditionalEdgeCases:
+    async def test_parses_dict_payload_from_response_parsed(
+        self,
+        db_session: AsyncSession,
+        store_partner: dict[str, Any],
+    ) -> None:
+        raw_dict = {
+            "pickup_start": "17:00",
+            "pickup_end": "19:30",
+            "items": [
+                {
+                    "dish_name": "Bánh mì trứng",
+                    "quantity": 2,
+                }
+            ],
+        }
+        service = QuickPostService(
+            db_session,
+            gemini_client=FakeGeminiClient(response=FakeResponse(parsed=raw_dict)),
+        )
+
+        result = await service.parse_dish_nlp(
+            owner_id=store_partner["user"].id,
+            raw_text="Còn 2 bánh mì trứng",
+        )
+
+        assert result.pickup_start == "17:00:00"
+        assert result.pickup_end == "19:30:00"
+        assert result.items[0].dish_name == "Bánh mì trứng"
+
+    async def test_parses_valid_json_string_from_response_text_fallback(
+        self,
+        db_session: AsyncSession,
+        store_partner: dict[str, Any],
+    ) -> None:
+        raw_json = (
+            '{"pickup_start": "18:00:00", "pickup_end": "20:00:00", '
+            '"items": [{"dish_name": "Xôi mặn", "quantity": 5}]}'
+        )
+        service = QuickPostService(
+            db_session,
+            gemini_client=FakeGeminiClient(response=FakeResponse(parsed=None, text=raw_json)),
+        )
+
+        result = await service.parse_dish_nlp(
+            owner_id=store_partner["user"].id,
+            raw_text="Còn 5 xôi mặn",
+        )
+
+        assert result.items[0].dish_name == "Xôi mặn"
+        assert result.items[0].quantity == 5
+
+    @pytest.mark.parametrize("bad_text", [None, "", "   ", 12345])
+    async def test_empty_or_non_string_response_text_raises_unavailable(
+        self,
+        db_session: AsyncSession,
+        store_partner: dict[str, Any],
+        bad_text: Any,
+    ) -> None:
+        unavail_err = _require_symbol("QuickPostUnavailableError")
+        service = QuickPostService(
+            db_session,
+            gemini_client=FakeGeminiClient(response=FakeResponse(parsed=None, text=bad_text)),
+        )
+
+        with pytest.raises(unavail_err):
+            await service.parse_dish_nlp(
+                owner_id=store_partner["user"].id,
+                raw_text="Còn 2 phở",
+            )
+
+    async def test_allergen_dedup_keeps_explicit_when_inferred_comes_after(
+        self,
+        db_session: AsyncSession,
+        store_partner: dict[str, Any],
+    ) -> None:
+        store: Store = store_partner["store"]
+        menu_item = await _seed_menu_item(db_session, store.id, name="Gỏi cuốn")
+
+        extracted = QuickPostExtractionResponse(
+            pickup_start="17:00:00",
+            pickup_end="19:00:00",
+            items=[
+                SurplusDishItem(
+                    matched_menu_id=menu_item.id,
+                    dish_name="Gỏi cuốn",
+                    quantity=4,
+                    allergens=[
+                        NLPAllergenWarning(
+                            allergen=EUAllergen.PEANUTS,
+                            risk_level=AllergenRiskLevel.HIGH,
+                            source=DetectionSource.EXPLICIT,
+                            reason="Chủ quán nói rõ có tương đậu phộng",
+                        ),
+                        NLPAllergenWarning(
+                            allergen=EUAllergen.PEANUTS,
+                            risk_level=AllergenRiskLevel.MEDIUM,
+                            source=DetectionSource.INFERRED,
+                            reason="Suy luận tương chấm có đậu phộng",
+                        ),
+                        NLPAllergenWarning(
+                            allergen=EUAllergen.CRUSTACEANS,
+                            risk_level=AllergenRiskLevel.HIGH,
+                            source=DetectionSource.INFERRED,
+                            reason="Gỏi cuốn thường có tôm",
+                        ),
+                        NLPAllergenWarning(
+                            allergen=EUAllergen.CRUSTACEANS,
+                            risk_level=AllergenRiskLevel.LOW,
+                            source=DetectionSource.INFERRED,
+                            reason="Bản suy luận trùng thứ hai",
+                        ),
+                    ],
+                )
+            ],
+        )
+        service = QuickPostService(
+            db_session,
+            gemini_client=FakeGeminiClient(response=FakeResponse(parsed=extracted)),
+        )
+
+        result = await service.parse_dish_nlp(
+            owner_id=store_partner["user"].id,
+            raw_text="4 hộp gỏi cuốn chấm tương đậu phộng",
+        )
+
+        allergens = result.items[0].allergens
+        assert len(allergens) == 2
+        by_name = {a.allergen: a for a in allergens}
+        assert by_name[EUAllergen.PEANUTS.value].source == DetectionSource.EXPLICIT.value
+        assert by_name[EUAllergen.CRUSTACEANS.value].reason == "Gỏi cuốn thường có tôm"
+
+    async def test_preserves_spoken_original_price_on_matched_menu_item(
+        self,
+        db_session: AsyncSession,
+        store_partner: dict[str, Any],
+    ) -> None:
+        store: Store = store_partner["store"]
+        menu_item = await _seed_menu_item(
+            db_session,
+            store.id,
+            name="Cơm gà xối mỡ",
+            original_price=Decimal("45000.00"),
+        )
+        extracted = QuickPostExtractionResponse(
+            pickup_start="18:00:00",
+            pickup_end="20:00:00",
+            items=[
+                SurplusDishItem(
+                    matched_menu_id=menu_item.id,
+                    dish_name="Cơm gà xối mỡ",
+                    quantity=2,
+                    original_price=50000.0,
+                )
+            ],
+        )
+        service = QuickPostService(
+            db_session,
+            gemini_client=FakeGeminiClient(response=FakeResponse(parsed=extracted)),
+        )
+
+        result = await service.parse_dish_nlp(
+            owner_id=store_partner["user"].id,
+            raw_text="2 cơm gà xối mỡ giá gốc 50k",
+        )
+
+        assert result.items[0].matched_menu_id == menu_item.id
+        assert result.items[0].original_price == pytest.approx(50000.0)
+
+    async def test_unmatched_dish_with_non_empty_catalog_preserves_existing_warnings(
+        self,
+        db_session: AsyncSession,
+        store_partner: dict[str, Any],
+    ) -> None:
+        store: Store = store_partner["store"]
+        await _seed_menu_item(db_session, store.id, name="Bánh mì chả cá")
+        extracted = QuickPostExtractionResponse(
+            pickup_start="18:00:00",
+            pickup_end="20:00:00",
+            items=[
+                SurplusDishItem(
+                    matched_menu_id=None,
+                    dish_name="Chè đậu xanh đặc biệt",
+                    quantity=3,
+                    missing_fields_warning=["Chưa rõ giá gốc"],
+                )
+            ],
+        )
+        service = QuickPostService(
+            db_session,
+            gemini_client=FakeGeminiClient(response=FakeResponse(parsed=extracted)),
+        )
+
+        result = await service.parse_dish_nlp(
+            owner_id=store_partner["user"].id,
+            raw_text="Còn mấy ly chè đậu xanh đặc biệt",
+        )
+
+        warnings = result.items[0].missing_fields_warning
+        assert "Chưa rõ giá gốc" in warnings
+        assert len(warnings) >= 2
+
+    async def test_converts_utc_and_naive_reference_time_to_vn_timezone(
+        self,
+        db_session: AsyncSession,
+        store_partner: dict[str, Any],
+    ) -> None:
+        extracted = QuickPostExtractionResponse(
+            pickup_start="14:00:00",
+            pickup_end="16:00:00",
+            items=[SurplusDishItem(dish_name="Bún bò", quantity=2)],
+        )
+        fake_client = FakeGeminiClient(response=FakeResponse(parsed=extracted))
+        service = QuickPostService(db_session, gemini_client=fake_client)
+
+        # 06:55:00 UTC == 13:55:00 Asia/Ho_Chi_Minh (UTC+7)
+        utc_ref = datetime(2026, 11, 28, 6, 55, 0, tzinfo=UTC)
+        await service.parse_dish_nlp(
+            owner_id=store_partner["user"].id,
+            raw_text="2 bún bò",
+            reference_time=utc_ref,
+        )
+        assert "13:55:00" in _extract_prompt_text(fake_client.calls[0]["contents"])
+
+        # Naive datetime should be interpreted directly as Asia/Ho_Chi_Minh
+        naive_ref = datetime(2026, 11, 28, 14, 10, 0)
+        await service.parse_dish_nlp(
+            owner_id=store_partner["user"].id,
+            raw_text="2 bún bò",
+            reference_time=naive_ref,
+        )
+        assert "14:10:00" in _extract_prompt_text(fake_client.calls[1]["contents"])
+
+    async def test_accepts_exact_10mb_audio_boundary_and_none_mime_extension_fallback(
+        self,
+        db_session: AsyncSession,
+        store_partner: dict[str, Any],
+    ) -> None:
+        extracted = QuickPostExtractionResponse(
+            pickup_start="18:00:00",
+            pickup_end="20:00:00",
+            items=[SurplusDishItem(dish_name="Bánh giò", quantity=3)],
+        )
+        fake_client = FakeGeminiClient(response=FakeResponse(parsed=extracted))
+        service = QuickPostService(db_session, gemini_client=fake_client)
+
+        exact_limit_audio = b"x" * MAX_AUDIO_BYTES
+        result = await service.parse_dish_nlp(
+            owner_id=store_partner["user"].id,
+            audio_bytes=exact_limit_audio,
+            audio_mime_type=None,
+            audio_filename="closing_shift.m4a",
+        )
+
+        assert result.items[0].dish_name == "Bánh giò"
+        binary_parts = _extract_binary_parts(fake_client.calls[0]["contents"])
+        assert len(binary_parts) == 1
+        assert binary_parts[0].inline_data is not None
+        assert binary_parts[0].inline_data.mime_type == "audio/mp4"
+
+    @pytest.mark.parametrize(
+        ("mime_type", "filename"),
+        [
+            ("application/octet-stream", "notes.txt"),
+            ("application/octet-stream", None),
+            (None, None),
+        ],
+    )
+    async def test_rejects_ambiguous_or_unknown_audio_extension_with_415(
+        self,
+        db_session: AsyncSession,
+        store_partner: dict[str, Any],
+        mime_type: str | None,
+        filename: str | None,
+    ) -> None:
+        input_err = _require_symbol("QuickPostInputError")
+        fake_client = FakeGeminiClient()
+        service = QuickPostService(db_session, gemini_client=fake_client)
+
+        with pytest.raises(input_err) as exc_info:
+            await service.parse_dish_nlp(
+                owner_id=store_partner["user"].id,
+                audio_bytes=b"opaque-bytes",
+                audio_mime_type=mime_type,
+                audio_filename=filename,
+            )
+
+        assert exc_info.value.status_code == 415
+        assert fake_client.calls == []
