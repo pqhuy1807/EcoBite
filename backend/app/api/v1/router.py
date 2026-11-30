@@ -7,9 +7,9 @@ from app.api.v1.endpoints import (
     dishes,
     gamification,
     menu,
+    ml,
     orders,
     payments,
-    quick_post,
     recommendations,
     reviews,
     stores,
@@ -29,5 +29,5 @@ api_router.include_router(dishes.router, tags=["dishes"])
 api_router.include_router(orders.router, prefix="/orders", tags=["Orders"])
 api_router.include_router(payments.router, prefix="/payments", tags=["payments"])
 api_router.include_router(reviews.router, tags=["Reviews"])
-api_router.include_router(quick_post.router, tags=["quick-post"])
+api_router.include_router(ml.router, prefix="/ml", tags=["ML"])
 api_router.include_router(recommendations.router, tags=["recommendations"])
