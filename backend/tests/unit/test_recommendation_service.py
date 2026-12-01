@@ -46,9 +46,7 @@ class _FakeGeminiClient:
 # --------------------------------------------------------------------------- #
 
 
-async def _create_user(
-    db: AsyncSession, *, email: str, role: UserRole = UserRole.CONSUMER
-) -> User:
+async def _create_user(db: AsyncSession, *, email: str, role: UserRole = UserRole.CONSUMER) -> User:
     user = User(
         email=email,
         hashed_password="not-used",
@@ -60,9 +58,7 @@ async def _create_user(
     return user
 
 
-async def _create_store(
-    db: AsyncSession, *, owner: User, lat: float, lng: float
-) -> Store:
+async def _create_store(db: AsyncSession, *, owner: User, lat: float, lng: float) -> Store:
     from app.repositories.store_repo import format_point_wkt
 
     store = Store(
@@ -142,9 +138,7 @@ async def test_get_personalized_excludes_allergens(db_session: AsyncSession) -> 
     """0 % of dishes whose allergens intersect excluded_allergens may appear."""
     user = await _create_user(db_session, email="allergen-test@ecobite.vn")
     store = await _create_store(db_session, owner=user, lat=10.77, lng=106.70)
-    await _set_preference(
-        db_session, user=user, excluded_allergens=["PEANUTS"]
-    )
+    await _set_preference(db_session, user=user, excluded_allergens=["PEANUTS"])
 
     safe = await _create_dish(
         db_session,
@@ -177,9 +171,7 @@ async def test_get_personalized_scoring_and_top_k(db_session: AsyncSession) -> N
     """Heuristic score is computed and Top-K ranking is respected."""
     user = await _create_user(db_session, email="score-test@ecobite.vn")
     store = await _create_store(db_session, owner=user, lat=10.77, lng=106.70)
-    await _set_preference(
-        db_session, user=user, preferred_categories=[ItemCategory.RICE.value]
-    )
+    await _set_preference(db_session, user=user, preferred_categories=[ItemCategory.RICE.value])
 
     await _create_dish(
         db_session,
@@ -225,7 +217,7 @@ async def test_get_personalized_gemini_fallback_on_error(db_session: AsyncSessio
     store = await _create_store(db_session, owner=user, lat=10.77, lng=106.70)
     await _set_preference(db_session, user=user)
 
-    dish = await _create_dish(db_session, store=store, name="Com fallback")
+    await _create_dish(db_session, store=store, name="Com fallback")
 
     # Gemini client that raises a timeout.
     service = RecommendationService(
@@ -248,7 +240,7 @@ async def test_get_personalized_gemini_invalid_schema_fallback(db_session: Async
     user = await _create_user(db_session, email="schema-test@ecobite.vn")
     store = await _create_store(db_session, owner=user, lat=10.77, lng=106.70)
     await _set_preference(db_session, user=user)
-    dish = await _create_dish(db_session, store=store, name="Com schema")
+    await _create_dish(db_session, store=store, name="Com schema")
 
     # Return a valid-shaped but wrong-type parsed object.
     service = RecommendationService(

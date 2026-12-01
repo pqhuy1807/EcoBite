@@ -107,6 +107,6 @@ async def test_multiple_privilege_escalation_attempts(client: AsyncClient) -> No
 
     for payload in malicious_attempts:
         response = await client.post(REGISTER_URL, json=payload)
-        assert response.status_code == 422, (
-            f"Registration should fail with 422 for {payload['email']}"
-        )
+        assert (
+            response.status_code == 422
+        ), f"Registration should fail with 422 for {payload['email']}"

@@ -47,9 +47,9 @@ async def test_production_starts_with_default_secret(monkeypatch) -> None:
         )
     except ValueError as e:
         # This is the expected behavior after fix
-        assert "SECRET_KEY must be changed in production" in str(e), (
-            f"ValueError raised but with unexpected message: {e}"
-        )
+        assert "SECRET_KEY must be changed in production" in str(
+            e
+        ), f"ValueError raised but with unexpected message: {e}"
         # Test passes - production deployment is correctly rejected
 
 
@@ -98,9 +98,9 @@ async def test_token_forgery_with_known_default_secret(monkeypatch) -> None:
         )
     except ValueError as e:
         # This is the expected behavior after fix
-        assert "SECRET_KEY must be changed in production" in str(e), (
-            f"ValueError raised but with unexpected message: {e}"
-        )
+        assert "SECRET_KEY must be changed in production" in str(
+            e
+        ), f"ValueError raised but with unexpected message: {e}"
         # Test passes - production deployment is correctly rejected
 
 

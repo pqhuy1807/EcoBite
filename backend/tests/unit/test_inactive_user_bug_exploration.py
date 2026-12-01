@@ -69,9 +69,9 @@ async def test_inactive_user_can_access_protected_endpoint(
         f"Expected 403 Forbidden for inactive user, got {response.status_code}. "
         f"Response: {response.json()}"
     )
-    assert response.json()["detail"] == "Inactive user", (
-        f"Expected 'Inactive user' error message, got: {response.json()['detail']}"
-    )
+    assert (
+        response.json()["detail"] == "Inactive user"
+    ), f"Expected 'Inactive user' error message, got: {response.json()['detail']}"
 
 
 @pytest.mark.asyncio
@@ -128,15 +128,15 @@ async def test_deactivated_user_continues_api_access(
         f"Expected 403 Forbidden after deactivation, got {response.status_code}. "
         f"Account deactivation is not being enforced. Response: {response.json()}"
     )
-    assert response.json()["detail"] == "Inactive user", (
-        f"Expected 'Inactive user' error message, got: {response.json()['detail']}"
-    )
+    assert (
+        response.json()["detail"] == "Inactive user"
+    ), f"Expected 'Inactive user' error message, got: {response.json()['detail']}"
 
     # Test another protected endpoint to confirm enforcement is global
     response = await client.get("/api/v1/stores/me", headers=headers)
-    assert response.status_code == 403, (
-        "Inactive user enforcement should apply to all protected endpoints"
-    )
+    assert (
+        response.status_code == 403
+    ), "Inactive user enforcement should apply to all protected endpoints"
 
 
 @pytest.mark.asyncio
@@ -171,9 +171,9 @@ async def test_inactive_user_with_different_roles(
     response = await client.get("/api/v1/users/me", headers=headers)
 
     # After fix: Should be blocked
-    assert response.status_code == 403, (
-        f"Inactive store partner should be blocked, got {response.status_code}"
-    )
+    assert (
+        response.status_code == 403
+    ), f"Inactive store partner should be blocked, got {response.status_code}"
     assert response.json()["detail"] == "Inactive user"
 
     # Test with admin role
@@ -195,9 +195,9 @@ async def test_inactive_user_with_different_roles(
     response = await client.get("/api/v1/users/me", headers=admin_headers)
 
     # After fix: Should be blocked regardless of role
-    assert response.status_code == 403, (
-        f"Inactive admin should be blocked, got {response.status_code}"
-    )
+    assert (
+        response.status_code == 403
+    ), f"Inactive admin should be blocked, got {response.status_code}"
     assert response.json()["detail"] == "Inactive user"
 
 

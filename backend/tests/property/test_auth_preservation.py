@@ -273,9 +273,7 @@ async def test_property_timezone_operations_preserved(
         # Verify timestamps are valid ISO format (timezone-aware)
         assert order_service.VIETNAM_TZ is not None
 
-        created_at = datetime.fromisoformat(
-            user_data_response["created_at"].replace("Z", "+00:00")
-        )
+        created_at = datetime.fromisoformat(user_data_response["created_at"].replace("Z", "+00:00"))
 
         assert created_at is not None
         # Timestamps should be reasonable (not in far future or past)
