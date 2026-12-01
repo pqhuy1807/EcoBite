@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+import statistics
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -1080,3 +1081,113 @@ async def test_order_responses_include_store_and_dish_display_fields(
     assert items[0]["store_address"] == store_partner["store"].address
     assert items[0]["dish_name"] == "Banh mi trung"
     assert items[0]["dish_image_url"] == "https://cdn.ecobite.vn/banh-mi-trung.jpg"
+
+
+async def test_verify_qr_latency_benchmark(
+    client: AsyncClient,
+    store_partner: dict,
+    consumer: dict,
+    db_session: AsyncSession,
+) -> None:
+    """Benchmark end-to-end POST /api/v1/orders/verify-qr latency (2.0s test target).
+
+    Methodology:
+    - Measures full HTTP ASGI round-trip of `POST /api/v1/orders/verify-qr`
+      (JWT auth, HMAC-SHA256 verification, distributed lock, atomic QRToken
+      mark-used, Order transition to COMPLETED, GreenPoints + CO2 update, commit).
+    - 1 warm-up verification run (excluded from stats) + 10 measured runs,
+      each on a freshly placed order with its own valid HMAC-signed QR token.
+    - Uses time.perf_counter() around each sequential HTTP request; excludes
+      fixture setup and warm-up. P95 uses inclusive linear interpolation from
+      statistics.quantiles(..., n=100, method="inclusive").
+    - Environment: SQLite in-memory + ASGI transport (no network hop; Redis
+      degraded fallback). This is test-environment evidence, not production
+      SLA evidence. Asserts max and P95 latency < 2.0 seconds.
+    """
+    import time
+
+    dish_resp = await client.post(
+        f"/api/v1/stores/{store_partner['store'].id}/menu-items",
+        json={
+            "name": "Banh mi benchmark",
+            "category": "BAKERY",
+            "original_price": "40000",
+            "image_url": "https://cdn.ecobite.vn/banh-mi-trung.jpg",
+            "standard_ingredients": ["bread", "egg"],
+            "base_allergens": ["gluten", "egg"],
+        },
+        headers=store_partner["headers"],
+    )
+    assert dish_resp.status_code == 201
+    menu_item_id = dish_resp.json()["id"]
+
+    surplus_resp = await client.post(
+        "/api/v1/dishes",
+        json={
+            "menu_item_id": menu_item_id,
+            "total_quantity": 20,
+            "override_discounted_price": "15000",
+            **ALL_DAY_WINDOW,
+        },
+        headers=store_partner["headers"],
+    )
+    assert surplus_resp.status_code == 201
+    dish_id = surplus_resp.json()["id"]
+
+    total_runs = 11  # 1 warm-up + 10 measured
+    qr_payloads: list[str] = []
+    for _ in range(total_runs):
+        created = await _place_order(client, consumer["headers"], dish_id, quantity=1)
+        assert created.status_code == 201
+        order_id = uuid.UUID(created.json()["id"])
+
+        db_order = await db_session.get(Order, order_id)
+        assert db_order is not None
+        db_order.pickup_deadline = datetime.now(UTC) + timedelta(hours=2)
+        await db_session.commit()
+
+        qr_payload = await QRService(db_session).generate_order_qr_token(
+            order_id=db_order.id,
+            user_id=consumer["user"].id,
+            pickup_deadline=db_order.pickup_deadline,
+        )
+        qr_payloads.append(qr_payload)
+
+    # 1 warm-up run (excluded from measured statistics)
+    warmup_resp = await client.post(
+        "/api/v1/orders/verify-qr",
+        json={"qr_token": qr_payloads[0]},
+        headers=store_partner["headers"],
+    )
+    assert warmup_resp.status_code == 200
+    assert warmup_resp.json()["success"] is True
+
+    # 10 measured runs
+    latencies: list[float] = []
+    for payload in qr_payloads[1:]:
+        t0 = time.perf_counter()
+        resp = await client.post(
+            "/api/v1/orders/verify-qr",
+            json={"qr_token": payload},
+            headers=store_partner["headers"],
+        )
+        elapsed = time.perf_counter() - t0
+        assert resp.status_code == 200
+        assert resp.json()["success"] is True
+        assert resp.json()["status"] == "COMPLETED"
+        latencies.append(elapsed)
+
+    latencies_sorted = sorted(latencies)
+    min_s = latencies_sorted[0]
+    max_s = latencies_sorted[-1]
+    avg_s = sum(latencies_sorted) / len(latencies_sorted)
+    p95_s = statistics.quantiles(latencies_sorted, n=100, method="inclusive")[94]
+
+    print(
+        f"\n[QR Verify Benchmark] runs={len(latencies)} (1 warmup) | "
+        f"min={min_s * 1000:.2f}ms | avg={avg_s * 1000:.2f}ms | "
+        f"p95={p95_s * 1000:.2f}ms | max={max_s * 1000:.2f}ms"
+    )
+
+    assert p95_s < 2.0, f"QR verification P95 latency {p95_s:.3f}s exceeded the 2.0s test target"
+    assert max_s < 2.0, f"QR verification max latency {max_s:.3f}s exceeded the 2.0s test target"
