@@ -163,7 +163,9 @@ class TestPaymentServiceHMACSignature:
             assert service._verify_vnpay_ipn_signature(params) is True
 
             # hash_data phải encoded: khoảng trắng -> '+', ':' -> '%3A', v.v.
-            sorted_params = dict(sorted({k: v for k, v in params.items() if k != "vnp_SecureHash"}.items()))
+            sorted_params = dict(
+                sorted({k: v for k, v in params.items() if k != "vnp_SecureHash"}.items())
+            )
             hash_data = "&".join(
                 f"{key}={urllib.parse.quote_plus(str(value))}"
                 for key, value in sorted_params.items()
@@ -531,7 +533,10 @@ class TestPaymentServiceIdempotency:
             "vnp_Amount": "1000000",
             "vnp_ResponseCode": "00",
         }
-        with patch("app.services.payment_service.settings.VNP_HASH_SECRET", "test_secret"):
+        with (
+            patch("app.services.payment_service.settings.VNP_HASH_SECRET", "test_secret"),
+            patch("app.services.payment_service.is_redis_degraded", return_value=False),
+        ):
             params["vnp_SecureHash"] = service._generate_vnpay_hash(params)
 
             result = await service.process_vnpay_ipn(params)

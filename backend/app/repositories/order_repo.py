@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql.elements import ColumnElement
 
-from app.models.order import Order, OrderStatus
+from app.models.order import Order, OrderStatus, PaymentStatus
 
 
 class OrderRepository:
@@ -239,3 +239,78 @@ class OrderRepository:
             await self.db.refresh(order)
 
         return order
+
+    async def mark_paid_if_pending(
+        self,
+        order_id: uuid.UUID,
+        *,
+        vnpay_transaction_no: str | None = None,
+        vnpay_bank_code: str | None = None,
+        vnpay_pay_date: datetime | None = None,
+        commit: bool = False,
+    ) -> Order | None:
+        """Atomically transition an order's payment_status from PENDING to PAID.
+
+        Returns None if the order does not exist or was already paid/failed
+        by a concurrent IPN worker.
+        """
+        pay_date = vnpay_pay_date if vnpay_pay_date is not None else datetime.now(UTC)
+        stmt = (
+            update(Order)
+            .where(
+                Order.id == order_id,
+                Order.payment_status == PaymentStatus.PENDING,
+            )
+            .values(
+                payment_status=PaymentStatus.PAID,
+                vnpay_transaction_no=vnpay_transaction_no,
+                vnpay_bank_code=vnpay_bank_code,
+                vnpay_pay_date=pay_date,
+            )
+            .execution_options(synchronize_session=False)
+        )
+        result = await self.db.execute(stmt)
+        if getattr(result, "rowcount", 0) == 0:
+            return None
+
+        if commit:
+            await self.db.commit()
+        else:
+            await self.db.flush()
+
+        return await self.get_by_id(order_id)
+
+    async def mark_failed_and_cancel_if_pending(
+        self,
+        order_id: uuid.UUID,
+        *,
+        commit: bool = False,
+    ) -> Order | None:
+        """Atomically mark a pending order as FAILED and CANCELLED.
+
+        Returns None if the order was already transitioned by another IPN or
+        user cancellation, preventing double inventory restoration.
+        """
+        stmt = (
+            update(Order)
+            .where(
+                Order.id == order_id,
+                Order.payment_status == PaymentStatus.PENDING,
+                Order.status.in_((OrderStatus.CONFIRMED, OrderStatus.READY_FOR_PICKUP)),
+            )
+            .values(
+                payment_status=PaymentStatus.FAILED,
+                status=OrderStatus.CANCELLED,
+            )
+            .execution_options(synchronize_session=False)
+        )
+        result = await self.db.execute(stmt)
+        if getattr(result, "rowcount", 0) == 0:
+            return None
+
+        if commit:
+            await self.db.commit()
+        else:
+            await self.db.flush()
+
+        return await self.get_by_id(order_id)

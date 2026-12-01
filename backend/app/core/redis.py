@@ -7,6 +7,7 @@ the ultimate correctness backstop against over-selling.
 """
 
 import logging
+import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -29,6 +30,13 @@ _RELEASE_LOCK_LUA = (
 
 # Lazily-created shared client (see `get_redis`).
 _redis_client: redis_asyncio.Redis | None = None
+_redis_unavailable_until: float = 0.0
+_REDIS_COOLDOWN_SECONDS: float = 30.0
+
+
+def is_redis_degraded() -> bool:
+    """Return True while the shared Redis client is in its unreachable cooldown window."""
+    return time.monotonic() < _redis_unavailable_until
 
 
 def get_redis() -> redis_asyncio.Redis:
@@ -50,7 +58,8 @@ def get_redis() -> redis_asyncio.Redis:
 
 async def close_redis() -> None:
     """Dispose the shared client (wire this into app shutdown when used)."""
-    global _redis_client
+    global _redis_client, _redis_unavailable_until
+    _redis_unavailable_until = 0.0
     if _redis_client is not None:
         await _redis_client.aclose()
         _redis_client = None
@@ -79,6 +88,11 @@ async def distributed_lock(
         Redis is unreachable — callers must then rely on the database-level
         atomic update as the correctness backstop (degraded, not broken).
     """
+    global _redis_unavailable_until
+    if client is None and is_redis_degraded():
+        yield False
+        return
+
     redis_client = client if client is not None else get_redis()
     lock_ttl = (
         timeout_seconds if timeout_seconds is not None else settings.REDIS_LOCK_TIMEOUT_SECONDS
@@ -88,8 +102,13 @@ async def distributed_lock(
     acquired = False
     try:
         acquired = bool(await redis_client.set(key, owner_token, nx=True, ex=lock_ttl))
+        if client is None:
+            _redis_unavailable_until = 0.0
     except RedisError as exc:
-        # Degraded mode: keep serving with the DB atomic update as the backstop.
+        # Degraded mode: keep serving with the DB atomic update as the backstop
+        # and avoid stalling subsequent requests on repeated TCP connect timeouts.
+        if client is None:
+            _redis_unavailable_until = time.monotonic() + _REDIS_COOLDOWN_SECONDS
         logger.warning("Redis unavailable for lock %s (%s); using DB-only guard", key, exc)
 
     try:

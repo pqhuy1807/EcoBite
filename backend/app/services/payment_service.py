@@ -19,7 +19,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.redis import distributed_lock
+from app.core.redis import distributed_lock, is_redis_degraded
 from app.models.order import Order, OrderStatus, PaymentMethod, PaymentStatus
 from app.repositories import dish_repo, order_repo, payment_repo
 
@@ -255,8 +255,8 @@ class PaymentService:
         lock_key = f"lock:payment:ipn:{txn_ref}"
 
         async with distributed_lock(lock_key, timeout_seconds=30) as acquired:
-            if not acquired:
-                # Lock acquisition failed - another worker is processing
+            if not acquired and not is_redis_degraded():
+                # Lock acquisition failed because another worker holds it in Redis.
                 logger.info("IPN processing locked for txn_ref=%s, waiting for completion", txn_ref)
                 # Check if transaction already exists and is verified
                 existing = await self.payments.get_verified_by_txn_ref(txn_ref)
@@ -307,24 +307,21 @@ class PaymentService:
         raw_ipn_payload: dict[str, Any],
     ) -> dict[str, Any]:
         """Process successful VNPay payment - mark order as paid and record transaction."""
-        # Create verified payment transaction
-        transaction = await self.payments.create_transaction(
-            order_id=order.id,
-            txn_ref=txn_ref,
-            amount=amount_vnd,
-            vnp_transaction_no=vnp_transaction_no,
-            vnp_bank_code=vnp_bank_code,
-            vnp_response_code="00",
-            raw_ipn_payload=raw_ipn_payload,
-            commit=False,
-        )
-        # The IPN HMAC-SHA512 was already verified upstream, so mark the
-        # transaction as verified. This is what makes the duplicate-IPN
-        # idempotency check (`get_by_txn_ref` + `is_verified`) actually work.
-        transaction.is_verified = True
+        order_id = order.id
 
         # Idempotency: do not re-confirm an order that is already paid.
         if order.payment_status == PaymentStatus.PAID:
+            transaction = await self.payments.create_transaction(
+                order_id=order_id,
+                txn_ref=txn_ref,
+                amount=amount_vnd,
+                vnp_transaction_no=vnp_transaction_no,
+                vnp_bank_code=vnp_bank_code,
+                vnp_response_code="00",
+                raw_ipn_payload=raw_ipn_payload,
+                commit=False,
+            )
+            transaction.is_verified = True
             await self.db.commit()
             await self.db.refresh(transaction)
             await self.db.refresh(order)
@@ -335,19 +332,43 @@ class PaymentService:
             )
             return {"RspCode": "02", "Message": "Transaction already processed"}
 
-        # Update order payment status
-        order.payment_status = PaymentStatus.PAID
-        order.vnpay_transaction_no = vnp_transaction_no
-        order.vnpay_bank_code = vnp_bank_code
-        order.vnpay_pay_date = datetime.now(UTC)
+        # Atomic DB guard against concurrent IPNs (especially in Redis-degraded mode)
+        updated_order = await self.orders.mark_paid_if_pending(
+            order_id,
+            vnpay_transaction_no=vnp_transaction_no,
+            vnpay_bank_code=vnp_bank_code,
+            vnpay_pay_date=datetime.now(UTC),
+            commit=False,
+        )
+        if updated_order is None:
+            await self.db.rollback()
+            logger.info(
+                "Concurrent IPN lost race for order_id=%s, txn_ref=%s",
+                order_id,
+                txn_ref,
+            )
+            return {"RspCode": "02", "Message": "Transaction already processed"}
+
+        # Create verified payment transaction only for the winning IPN worker
+        transaction = await self.payments.create_transaction(
+            order_id=order_id,
+            txn_ref=txn_ref,
+            amount=amount_vnd,
+            vnp_transaction_no=vnp_transaction_no,
+            vnp_bank_code=vnp_bank_code,
+            vnp_response_code="00",
+            raw_ipn_payload=raw_ipn_payload,
+            commit=False,
+        )
+        transaction.is_verified = True
 
         await self.db.commit()
         await self.db.refresh(transaction)
-        await self.db.refresh(order)
+        await self.db.refresh(updated_order)
 
         logger.info(
             "Payment successful for order_id=%s, txn_ref=%s, amount=%s",
-            order.id,
+            order_id,
             txn_ref,
             amount_vnd,
         )
@@ -380,9 +401,25 @@ class PaymentService:
             )
             return {"RspCode": "02", "Message": "Transaction already processed"}
 
+        order_id = order.id
+
+        # Atomic DB transition: only one worker may transition PENDING -> FAILED/CANCELLED
+        updated_order = await self.orders.mark_failed_and_cancel_if_pending(
+            order_id,
+            commit=False,
+        )
+        if updated_order is None:
+            await self.db.rollback()
+            logger.info(
+                "Failed IPN lost race for order_id=%s, txn_ref=%s",
+                order_id,
+                txn_ref,
+            )
+            return {"RspCode": "02", "Message": "Transaction already processed"}
+
         # Create unverified payment transaction for audit
         transaction = await self.payments.create_transaction(
-            order_id=order.id,
+            order_id=order_id,
             txn_ref=txn_ref,
             amount=Decimal(str(vnp_amount)) / Decimal(100),
             vnp_response_code=vnp_response_code,
@@ -403,21 +440,17 @@ class PaymentService:
             logger.error(
                 "Failed to restore inventory for failed payment txn_ref=%s, order_id=%s",
                 txn_ref,
-                order.id,
+                order_id,
             )
             return {"RspCode": "09", "Message": "Failed to restore inventory"}
 
-        # Update order status to FAILED and cancel the order
-        order.payment_status = PaymentStatus.FAILED
-        order.status = OrderStatus.CANCELLED
-
         await self.db.commit()
         await self.db.refresh(transaction)
-        await self.db.refresh(order)
+        await self.db.refresh(updated_order)
 
         logger.warning(
             "Payment failed for order_id=%s, txn_ref=%s, RspCode=%s",
-            order.id,
+            order_id,
             txn_ref,
             vnp_response_code,
         )
