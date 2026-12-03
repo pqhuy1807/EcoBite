@@ -395,3 +395,115 @@ export interface ReviewResponse {
     photo_urls: string[];
     created_at: string;
 }
+
+// =============================================================================
+// PA5 Sprint 5 DTOs: AI-1 Quick-Post, Consumer Preferences & AI-2 Discovery
+// =============================================================================
+
+export type DetectionSource = 'EXPLICIT' | 'INFERRED';
+export type AllergenRiskLevel = 'HIGH' | 'MEDIUM' | 'LOW';
+
+export interface NLPAllergenWarning {
+    allergen: string;
+    risk_level: AllergenRiskLevel | string;
+    source: DetectionSource | string;
+    reason?: string | null;
+}
+
+export interface SurplusDishDraftItem {
+    matched_menu_id: string | null;
+    dish_name: string;
+    quantity: number;
+    original_price: number;
+    override_discounted_price: number | null;
+    side_components: string[];
+    allergens: NLPAllergenWarning[];
+    dietary_notes: string[];
+    missing_fields_warning: string[];
+}
+
+export interface QuickPostExtractionResponse {
+    pickup_start: string;
+    pickup_end: string;
+    items: SurplusDishDraftItem[];
+}
+
+export type DietaryPreference = 'NONE' | 'VEGAN' | 'VEGETARIAN';
+
+export interface UserPreferenceResponse {
+    id: string;
+    user_id: string;
+    preferred_categories: string[];
+    dietary_preference: DietaryPreference;
+    excluded_allergens: string[];
+    max_budget: number | null;
+    updated_at: string;
+}
+
+export interface UserPreferenceUpdatePayload {
+    preferred_categories?: string[];
+    dietary_preference?: DietaryPreference;
+    excluded_allergens?: string[];
+    max_budget?: number | null;
+}
+
+export interface PersonalizedRecommendationItem {
+    id?: string;
+    dish_id: string;
+    store_id: string;
+    store_name: string;
+    store_address?: string;
+    latitude?: number | null;
+    longitude?: number | null;
+    name?: string;
+    dish_name: string;
+    category: FoodCategory | string;
+    image_url?: string | null;
+    original_price: number;
+    current_price: number;
+    discounted_price?: number;
+    discount_percent: number;
+    is_rule_discount_active?: boolean;
+    is_urgent_deal: boolean;
+    remaining_quantity?: number;
+    pickup_window?: string | null;
+    distance_meters: number;
+    score: number;
+    breakdown?: Record<string, number>;
+    ai_justification?: string | null;
+    allergens?: Array<string | DishAllergenNote>;
+    dietary_notes?: string[];
+}
+
+export interface PersonalizedRecommendationsResponse {
+    recommendations: PersonalizedRecommendationItem[];
+    items?: PersonalizedRecommendationItem[];
+    total?: number;
+    is_fallback: boolean;
+}
+
+export interface SemanticSearchRequest {
+    query: string;
+    lat: number;
+    lng: number;
+    radius_km?: number;
+}
+
+export interface SemanticSearchIntent {
+    max_price?: number | null;
+    categories?: string[];
+    dietary?: string | null;
+    dietary_preference?: DietaryPreference | string | null;
+    excluded_allergens?: string[];
+    keywords?: string[];
+}
+
+export interface SemanticSearchResponse {
+    query: string;
+    parsed_intent: SemanticSearchIntent;
+    extracted_filters?: SemanticSearchIntent;
+    total: number;
+    is_fallback: boolean;
+    results: PersonalizedRecommendationItem[];
+    items?: PersonalizedRecommendationItem[];
+}

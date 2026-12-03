@@ -13,6 +13,7 @@ import {
     QrCode,
     ShieldCheck,
     ShoppingBag,
+    SlidersHorizontal,
     Store,
     User as UserIcon,
 } from 'lucide-react';
@@ -47,6 +48,11 @@ function getNavItemsByRole(user: User | null): NavItem[] {
                 { href: '/', label: 'Radar Quán Gần Đây', icon: MapPin },
                 { href: '/orders', label: 'Đơn của tôi', icon: ShoppingBag },
                 { href: '/green-points', label: 'Điểm Xanh', icon: Award },
+                {
+                    href: '/profile/preferences',
+                    label: 'Khẩu vị & Dị ứng',
+                    icon: SlidersHorizontal,
+                },
             ];
         case 'STORE_PARTNER':
             return [

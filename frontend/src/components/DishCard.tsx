@@ -2,7 +2,9 @@
 'use client';
 
 import React from 'react';
+import { ShieldAlert, Sparkles } from 'lucide-react';
 import { CountdownTimer } from './CountdownTimer';
+import type { DishAllergenNote } from '@/types/api';
 
 export interface RescueDishItem {
     id: string;
@@ -17,9 +19,13 @@ export interface RescueDishItem {
     tagCaption: string;
     countdownSeconds: number;
     imageUrl: string;
-    category: 'RICE' | 'NOODLES' | 'BAKERY' | 'VEGETARIAN';
+    category: 'RICE' | 'NOODLES' | 'BAKERY' | 'VEGETARIAN' | 'DRINKS' | 'OTHER' | string;
     lat: number;
     lng: number;
+    allergens?: Array<string | DishAllergenNote>;
+    dietaryNotes?: string[];
+    aiJustification?: string | null;
+    isUrgentDeal?: boolean;
 }
 
 interface DishCardProps {
@@ -82,6 +88,49 @@ export function DishCard({
                 </div>
 
                 <CountdownTimer initialSeconds={dish.countdownSeconds} />
+
+                {(dish.dietaryNotes?.length || dish.allergens?.length) ? (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        {dish.dietaryNotes?.map((note) => (
+                            <span
+                                key={note}
+                                className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700"
+                            >
+                                {note}
+                            </span>
+                        ))}
+
+                        {dish.allergens?.map((item, idx) => {
+                            const label =
+                                typeof item === 'string' ? item : item.allergen;
+                            const isInferred =
+                                typeof item !== 'string' && item.source === 'INFERRED';
+                            return (
+                                <span
+                                    key={`${label}-${idx}`}
+                                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                        isInferred
+                                            ? 'border-amber-200 bg-amber-50 text-amber-800'
+                                            : 'border-red-200 bg-red-50 text-red-700'
+                                    }`}
+                                >
+                                    {isInferred ? (
+                                        <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                                    ) : (
+                                        <ShieldAlert className="h-2.5 w-2.5" aria-hidden="true" />
+                                    )}
+                                    {isInferred ? 'AI suy luận:' : 'Dị ứng:'} {label}
+                                </span>
+                            );
+                        })}
+                    </div>
+                ) : null}
+
+                {dish.aiJustification && (
+                    <p className="rounded-lg bg-emerald-50/70 px-2.5 py-1.5 text-[11px] text-emerald-900">
+                        “{dish.aiJustification}”
+                    </p>
+                )}
 
                 <div className="flex items-center justify-between pt-1">
                     <div className="flex items-baseline gap-2">
