@@ -120,7 +120,7 @@ async def test_put_and_get_preferences_normalizes_allergens(
     response = await client.put(
         "/api/v1/users/me/preferences",
         headers=consumer["headers"],
-        params={
+        json={
             "excluded_allergens": ["dau phong", "PEANUTS", "Hai san"],
             "dietary_preference": "VEGAN",
             "preferred_categories": ["RICE"],
@@ -128,8 +128,13 @@ async def test_put_and_get_preferences_normalizes_allergens(
     )
     assert response.status_code == 200, response.text
     body = response.json()
-    # Canonical EUAllergen keys, duplicates removed.
-    assert body["excluded_allergens"] == ["PEANUTS", "CRUSTACEANS"]
+    # Canonical EUAllergen keys, composite "Hai san" expanded, duplicates removed.
+    assert sorted(body["excluded_allergens"]) == [
+        "CRUSTACEANS",
+        "FISH",
+        "MOLLUSCS",
+        "PEANUTS",
+    ]
     assert body["dietary_preference"] == "VEGAN"
     assert body["preferred_categories"] == ["RICE"]
 
