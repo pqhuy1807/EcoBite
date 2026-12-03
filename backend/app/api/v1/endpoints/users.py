@@ -1,14 +1,14 @@
 """User module endpoints (JWT-protected), including preference CRUD."""
 
-from decimal import Decimal
-from typing import Annotated, Any
+from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, status
 
 from app.api.deps import CurrentUser, DBSession
-from app.models.user import DietaryPreference, User
+from app.models.user import User, UserRole
 from app.repositories import preference_repo
 from app.schemas.user import UserResponse
+from app.schemas.user_preference import UserPreferenceUpdate
 
 router = APIRouter()
 
@@ -35,6 +35,11 @@ async def read_my_preferences(
     db: DBSession,
 ) -> dict[str, Any]:
     """Return the authenticated user's preference profile."""
+    if current_user.role != UserRole.CONSUMER:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Chỉ khách hàng mới có thể xem hồ sơ khẩu vị",
+        )
     pref = await preference_repo.get_by_user_id(db, current_user.id)
     if pref is None:
         return {
@@ -67,41 +72,29 @@ async def update_my_preferences(
     current_user: CurrentUser,
     db: DBSession,
     *,
-    preferred_categories: Annotated[
-        list[str] | None, Query(description="Favorite categories such as RICE and NOODLES")
-    ] = None,
-    dietary_preference: Annotated[
-        str | None, Query(description="NONE, VEGAN or VEGETARIAN")
-    ] = None,
-    excluded_allergens: Annotated[
-        list[str] | None, Query(description="Allergens to exclude (canonical EUAllergen keys)")
-    ] = None,
-    max_budget: Annotated[
-        float | None, Query(ge=0, description="Preferred maximum spending per meal (VND)")
-    ] = None,
+    payload: UserPreferenceUpdate,
 ) -> dict[str, Any]:
     """Create or partially update the authenticated user's preferences.
 
     ``excluded_allergens`` is normalized to EUAllergen canonical keys before
-    persistence (Guardrail #7).
+    persistence (Guardrail #7). Validation runs via the Pydantic schema
+    (``UserPreferenceUpdate`` field validators), so invalid allergens or
+    categories produce a 422 response.
     """
-    diet = None
-    if dietary_preference is not None:
-        try:
-            diet = DietaryPreference(dietary_preference.upper())
-        except ValueError:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"Invalid dietary_preference: {dietary_preference}",
-            ) from None
+    if current_user.role != UserRole.CONSUMER:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Chỉ khách hàng mới có thể cập nhật hồ sơ khẩu vị",
+        )
 
+    diet = payload.dietary_preference
     pref = await preference_repo.create_or_update(
         db,
         current_user.id,
-        preferred_categories=preferred_categories,
+        preferred_categories=payload.preferred_categories,
         dietary_preference=diet,
-        excluded_allergens=excluded_allergens,
-        max_budget=Decimal(str(max_budget)) if max_budget is not None else None,
+        excluded_allergens=payload.excluded_allergens,
+        max_budget=payload.max_budget,
     )
     return {
         "id": str(pref.id),
