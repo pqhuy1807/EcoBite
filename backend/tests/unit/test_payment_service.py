@@ -163,7 +163,9 @@ class TestPaymentServiceHMACSignature:
             assert service._verify_vnpay_ipn_signature(params) is True
 
             # hash_data phải encoded: khoảng trắng -> '+', ':' -> '%3A', v.v.
-            sorted_params = dict(sorted({k: v for k, v in params.items() if k != "vnp_SecureHash"}.items()))
+            sorted_params = dict(
+                sorted({k: v for k, v in params.items() if k != "vnp_SecureHash"}.items())
+            )
             hash_data = "&".join(
                 f"{key}={urllib.parse.quote_plus(str(value))}"
                 for key, value in sorted_params.items()

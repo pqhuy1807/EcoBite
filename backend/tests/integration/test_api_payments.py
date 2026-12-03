@@ -50,9 +50,7 @@ async def _create_rescue_dish(client: AsyncClient, store_partner: dict) -> str:
     return response.json()["id"]
 
 
-async def _place_vnpay_order(
-    client: AsyncClient, headers: dict, dish_id: str, quantity: int = 1
-):
+async def _place_vnpay_order(client: AsyncClient, headers: dict, dish_id: str, quantity: int = 1):
     return await client.post(
         "/api/v1/orders",
         json={"dish_id": dish_id, "quantity": quantity, "payment_method": "VNPAY"},
