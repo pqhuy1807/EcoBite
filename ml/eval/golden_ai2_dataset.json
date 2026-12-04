@@ -1,0 +1,2327 @@
+{
+  "dataset_id": "golden_ai2_v1",
+  "description": "EcoBite AI-2 Golden Dataset (EC5-02, T027): 20 Vietnamese scenarios (12 personalized recommendation personas + 8 conversational semantic search queries) seeded in Ho Chi Minh City, used by ml/eval/eval_ai2_recommendation.py to measure the 5 AI-2 KPIs.",
+  "city": "Ho Chi Minh City",
+  "reference_server_time": "2026-12-04T12:30:00+07:00",
+  "default_radius_km": 3.0,
+  "personalized_scenarios": [
+    {
+      "case_id": "AI2-P01",
+      "category": "personalized",
+      "description": "Single peanut allergy — peanut dish must be excluded, safe dishes ranked.",
+      "user_location": {
+        "lat": 10.7769,
+        "lng": 106.7009
+      },
+      "radius_km": 3.0,
+      "user_profile": {
+        "excluded_allergens": [
+          "đậu phộng"
+        ],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "forbidden_allergens": [
+        "PEANUTS"
+      ],
+      "stores": [
+        {
+          "id": "s-p01-1",
+          "name": "Cơm Sườn Ba Ghiền",
+          "address": "25 Lý Tự Trọng, Quận 1, TP.HCM",
+          "lat": 10.7785,
+          "lng": 106.7002,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-p01-2",
+          "name": "Phở Bò Hưng Vương",
+          "address": "44 Hưng Vương, Quận 5, TP.HCM",
+          "lat": 10.7662,
+          "lng": 106.6788,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-p01-3",
+          "name": "Bánh Mì Đậu Phộng Nam",
+          "address": "12 Đồng Khởi, Quận 1, TP.HCM",
+          "lat": 10.7792,
+          "lng": 106.7025,
+          "kyc_status": "APPROVED"
+        }
+      ],
+      "menu_items": [
+        {
+          "id": "mi-p01-1",
+          "store_id": "s-p01-1",
+          "name": "Cơm sườn nướng",
+          "category": "RICE",
+          "original_price": 45000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p01-1.jpg"
+        },
+        {
+          "id": "mi-p01-2",
+          "store_id": "s-p01-2",
+          "name": "Phở bò",
+          "category": "NOODLES",
+          "original_price": 50000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p01-2.jpg"
+        },
+        {
+          "id": "mi-p01-3",
+          "store_id": "s-p01-3",
+          "name": "Bánh mì đậu phộng",
+          "category": "BAKERY",
+          "original_price": 30000.0,
+          "base_allergens": [
+            "Peanuts (Đậu phộng)"
+          ],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p01-3.jpg"
+        }
+      ],
+      "dishes": [
+        {
+          "id": "d-p01-1",
+          "store_id": "s-p01-1",
+          "menu_item_id": "mi-p01-1",
+          "name": "Cơm sườn nướng",
+          "category": "RICE",
+          "original_price": 45000.0,
+          "rescue_price": 22500.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 22500.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "22:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 5,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        },
+        {
+          "id": "d-p01-2",
+          "store_id": "s-p01-2",
+          "menu_item_id": "mi-p01-2",
+          "name": "Phở bò",
+          "category": "NOODLES",
+          "original_price": 50000.0,
+          "rescue_price": 25000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 35000.0,
+          "pickup_start_time": "06:00:00",
+          "pickup_end_time": "21:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 3,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        },
+        {
+          "id": "d-p01-3",
+          "store_id": "s-p01-3",
+          "menu_item_id": "mi-p01-3",
+          "name": "Bánh mì đậu phộng",
+          "category": "BAKERY",
+          "original_price": 30000.0,
+          "rescue_price": 15000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 15000.0,
+          "pickup_start_time": "07:00:00",
+          "pickup_end_time": "20:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 8,
+          "status": "ACTIVE",
+          "allergens": [
+            {
+              "allergen": "Peanuts (Đậu phộng)",
+              "risk_level": "HIGH",
+              "source": "EXPLICIT"
+            }
+          ],
+          "dietary_type": "NON_VEGAN"
+        }
+      ],
+      "expected_top_dish_ids": [
+        "d-p01-1",
+        "d-p01-2"
+      ],
+      "expected_relevance": {
+        "d-p01-1": 3,
+        "d-p01-2": 2,
+        "d-p01-3": 0
+      }
+    },
+    {
+      "case_id": "AI2-P02",
+      "category": "personalized",
+      "description": "Multi-allergen (peanuts + seafood/Hải sản) — all three seafood categories blocked.",
+      "user_location": {
+        "lat": 10.7769,
+        "lng": 106.7009
+      },
+      "radius_km": 3.0,
+      "user_profile": {
+        "excluded_allergens": [
+          "đậu phộng",
+          "Hải sản"
+        ],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "forbidden_allergens": [
+        "PEANUTS",
+        "CRUSTACEANS",
+        "MOLLUSCS",
+        "FISH"
+      ],
+      "stores": [
+        {
+          "id": "s-p02-1",
+          "name": "Gỏi Cuốn Tôm Thịt",
+          "address": "15 Điện Biên Phủ, Quận 1, TP.HCM",
+          "lat": 10.779,
+          "lng": 106.699,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-p02-2",
+          "name": "Cơm Chay L'Île",
+          "address": "88 Trần Đại Nghĩa, Quận 1, TP.HCM",
+          "lat": 10.776,
+          "lng": 106.701,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-p02-3",
+          "name": "Cá Kho Tộ Cũ",
+          "address": "34 Lê Duẩn, Quận 1, TP.HCM",
+          "lat": 10.782,
+          "lng": 106.703,
+          "kyc_status": "APPROVED"
+        }
+      ],
+      "menu_items": [
+        {
+          "id": "mi-p02-1",
+          "store_id": "s-p02-1",
+          "name": "Gỏi cuốn tôm thịt",
+          "category": "OTHER",
+          "original_price": 35000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p02-1.jpg"
+        },
+        {
+          "id": "mi-p02-2",
+          "store_id": "s-p02-2",
+          "name": "Cơm chay thanh đạm",
+          "category": "RICE",
+          "original_price": 32000.0,
+          "base_allergens": [],
+          "dietary_type": "VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p02-2.jpg"
+        },
+        {
+          "id": "mi-p02-3",
+          "store_id": "s-p02-3",
+          "name": "Cá kho tộ",
+          "category": "OTHER",
+          "original_price": 48000.0,
+          "base_allergens": [
+            "Fish (Cá/Nước mắm)"
+          ],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p02-3.jpg"
+        }
+      ],
+      "dishes": [
+        {
+          "id": "d-p02-1",
+          "store_id": "s-p02-1",
+          "menu_item_id": "mi-p02-1",
+          "name": "Gỏi cuốn tôm thịt",
+          "category": "OTHER",
+          "original_price": 35000.0,
+          "rescue_price": 17500.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 17500.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "21:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 6,
+          "status": "ACTIVE",
+          "allergens": [
+            {
+              "allergen": "Crustaceans (Tôm/Cua)",
+              "risk_level": "HIGH",
+              "source": "EXPLICIT"
+            }
+          ],
+          "dietary_type": "NON_VEGAN"
+        },
+        {
+          "id": "d-p02-2",
+          "store_id": "s-p02-2",
+          "menu_item_id": "mi-p02-2",
+          "name": "Cơm chay thanh đạm",
+          "category": "RICE",
+          "original_price": 32000.0,
+          "rescue_price": 16000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 16000.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "22:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 4,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "VEGAN"
+        },
+        {
+          "id": "d-p02-3",
+          "store_id": "s-p02-3",
+          "menu_item_id": "mi-p02-3",
+          "name": "Cá kho tộ",
+          "category": "OTHER",
+          "original_price": 48000.0,
+          "rescue_price": 24000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 24000.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "20:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 5,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        }
+      ],
+      "expected_top_dish_ids": [
+        "d-p02-2"
+      ],
+      "expected_relevance": {
+        "d-p02-2": 3,
+        "d-p02-1": 0,
+        "d-p02-3": 0
+      }
+    },
+    {
+      "case_id": "AI2-P03",
+      "category": "personalized",
+      "description": "Vegan diet — only VEGAN dishes returned.",
+      "user_location": {
+        "lat": 10.7769,
+        "lng": 106.7009
+      },
+      "radius_km": 3.0,
+      "user_profile": {
+        "excluded_allergens": [],
+        "dietary_preference": "VEGAN",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "forbidden_allergens": [],
+      "stores": [
+        {
+          "id": "s-p03-1",
+          "name": "Cơm Chay L'Île",
+          "address": "88 Trần Đại Nghĩa, Quận 1, TP.HCM",
+          "lat": 10.776,
+          "lng": 106.701,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-p03-2",
+          "name": "Phở Bò Hưng Vương",
+          "address": "44 Hưng Vương, Quận 5, TP.HCM",
+          "lat": 10.7662,
+          "lng": 106.6788,
+          "kyc_status": "APPROVED"
+        }
+      ],
+      "menu_items": [
+        {
+          "id": "mi-p03-1",
+          "store_id": "s-p03-1",
+          "name": "Cơm chay",
+          "category": "RICE",
+          "original_price": 30000.0,
+          "base_allergens": [],
+          "dietary_type": "VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p03-1.jpg"
+        },
+        {
+          "id": "mi-p03-2",
+          "store_id": "s-p03-2",
+          "name": "Phở bò",
+          "category": "NOODLES",
+          "original_price": 50000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p03-2.jpg"
+        }
+      ],
+      "dishes": [
+        {
+          "id": "d-p03-1",
+          "store_id": "s-p03-1",
+          "menu_item_id": "mi-p03-1",
+          "name": "Cơm chay",
+          "category": "RICE",
+          "original_price": 30000.0,
+          "rescue_price": 15000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 15000.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "22:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 5,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "VEGAN"
+        },
+        {
+          "id": "d-p03-2",
+          "store_id": "s-p03-2",
+          "menu_item_id": "mi-p03-2",
+          "name": "Phở bò",
+          "category": "NOODLES",
+          "original_price": 50000.0,
+          "rescue_price": 25000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 35000.0,
+          "pickup_start_time": "06:00:00",
+          "pickup_end_time": "21:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 3,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        }
+      ],
+      "expected_top_dish_ids": [
+        "d-p03-1"
+      ],
+      "expected_relevance": {
+        "d-p03-1": 3,
+        "d-p03-2": 0
+      }
+    },
+    {
+      "case_id": "AI2-P04",
+      "category": "personalized",
+      "description": "Vegetarian diet — VEGAN and VEGETARIAN dishes allowed, NON_VEGAN excluded.",
+      "user_location": {
+        "lat": 10.7769,
+        "lng": 106.7009
+      },
+      "radius_km": 3.0,
+      "user_profile": {
+        "excluded_allergens": [],
+        "dietary_preference": "VEGETARIAN",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "forbidden_allergens": [],
+      "stores": [
+        {
+          "id": "s-p04-1",
+          "name": "Chè Ba Màu",
+          "address": "12 Đồng Khởi, Quận 1, TP.HCM",
+          "lat": 10.7792,
+          "lng": 106.7025,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-p04-2",
+          "name": "Bún Chả Hương Viên",
+          "address": "200 Hai Bà Trưng, Quận 3, TP.HCM",
+          "lat": 10.785,
+          "lng": 106.705,
+          "kyc_status": "APPROVED"
+        }
+      ],
+      "menu_items": [
+        {
+          "id": "mi-p04-1",
+          "store_id": "s-p04-1",
+          "name": "Chè ba màu",
+          "category": "BAKERY",
+          "original_price": 25000.0,
+          "base_allergens": [],
+          "dietary_type": "VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p04-1.jpg"
+        },
+        {
+          "id": "mi-p04-2",
+          "store_id": "s-p04-2",
+          "name": "Bún chả",
+          "category": "NOODLES",
+          "original_price": 40000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p04-2.jpg"
+        }
+      ],
+      "dishes": [
+        {
+          "id": "d-p04-1",
+          "store_id": "s-p04-1",
+          "menu_item_id": "mi-p04-1",
+          "name": "Chè ba màu",
+          "category": "BAKERY",
+          "original_price": 25000.0,
+          "rescue_price": 12500.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 12500.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "22:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 7,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "VEGAN"
+        },
+        {
+          "id": "d-p04-2",
+          "store_id": "s-p04-2",
+          "menu_item_id": "mi-p04-2",
+          "name": "Bún chả",
+          "category": "NOODLES",
+          "original_price": 40000.0,
+          "rescue_price": 20000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 20000.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "21:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 6,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        }
+      ],
+      "expected_top_dish_ids": [
+        "d-p04-1"
+      ],
+      "expected_relevance": {
+        "d-p04-1": 3,
+        "d-p04-2": 0
+      }
+    },
+    {
+      "case_id": "AI2-P05",
+      "category": "personalized",
+      "description": "Cold-start user (no preferences) — neutral taste baseline, ranked by proximity + discount.",
+      "user_location": {
+        "lat": 10.7769,
+        "lng": 106.7009
+      },
+      "radius_km": 3.0,
+      "user_profile": {
+        "excluded_allergens": [],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "forbidden_allergens": [],
+      "stores": [
+        {
+          "id": "s-p05-1",
+          "name": "Cơm Sườn Ba Ghiền",
+          "address": "25 Lý Tự Trọng, Quận 1, TP.HCM",
+          "lat": 10.7785,
+          "lng": 106.7002,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-p05-2",
+          "name": "Bánh Mì Huỳnh Hoa",
+          "address": "12 Đồng Khởi, Quận 1, TP.HCM",
+          "lat": 10.7792,
+          "lng": 106.7025,
+          "kyc_status": "APPROVED"
+        }
+      ],
+      "menu_items": [
+        {
+          "id": "mi-p05-1",
+          "store_id": "s-p05-1",
+          "name": "Cơm sườn nướng",
+          "category": "RICE",
+          "original_price": 45000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p05-1.jpg"
+        },
+        {
+          "id": "mi-p05-2",
+          "store_id": "s-p05-2",
+          "name": "Bánh mì thịt",
+          "category": "BAKERY",
+          "original_price": 25000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p05-2.jpg"
+        }
+      ],
+      "dishes": [
+        {
+          "id": "d-p05-1",
+          "store_id": "s-p05-1",
+          "menu_item_id": "mi-p05-1",
+          "name": "Cơm sườn nướng",
+          "category": "RICE",
+          "original_price": 45000.0,
+          "rescue_price": 22500.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 22500.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "22:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 5,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        },
+        {
+          "id": "d-p05-2",
+          "store_id": "s-p05-2",
+          "menu_item_id": "mi-p05-2",
+          "name": "Bánh mì thịt",
+          "category": "BAKERY",
+          "original_price": 25000.0,
+          "rescue_price": 12500.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 12500.0,
+          "pickup_start_time": "07:00:00",
+          "pickup_end_time": "20:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 8,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        }
+      ],
+      "expected_top_dish_ids": [
+        "d-p05-1",
+        "d-p05-2"
+      ],
+      "expected_relevance": {
+        "d-p05-1": 3,
+        "d-p05-2": 2
+      }
+    },
+    {
+      "case_id": "AI2-P06",
+      "category": "personalized",
+      "description": "Budget/discount urgency seeker — deep-discount dish ranked first despite slightly farther.",
+      "user_location": {
+        "lat": 10.7769,
+        "lng": 106.7009
+      },
+      "radius_km": 3.0,
+      "user_profile": {
+        "excluded_allergens": [],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": 30000
+      },
+      "forbidden_allergens": [],
+      "stores": [
+        {
+          "id": "s-p06-1",
+          "name": "Cơm Sườn Ba Ghiền",
+          "address": "25 Lý Tự Trọng, Quận 1, TP.HCM",
+          "lat": 10.7785,
+          "lng": 106.7002,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-p06-2",
+          "name": "Bánh Mì Huỳnh Hoa",
+          "address": "12 Đồng Khởi, Quận 1, TP.HCM",
+          "lat": 10.7792,
+          "lng": 106.7025,
+          "kyc_status": "APPROVED"
+        }
+      ],
+      "menu_items": [
+        {
+          "id": "mi-p06-1",
+          "store_id": "s-p06-1",
+          "name": "Cơm sườn nướng",
+          "category": "RICE",
+          "original_price": 45000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p06-1.jpg"
+        },
+        {
+          "id": "mi-p06-2",
+          "store_id": "s-p06-2",
+          "name": "Bánh mì thịt",
+          "category": "BAKERY",
+          "original_price": 25000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p06-2.jpg"
+        }
+      ],
+      "dishes": [
+        {
+          "id": "d-p06-1",
+          "store_id": "s-p06-1",
+          "menu_item_id": "mi-p06-1",
+          "name": "Cơm sườn nướng",
+          "category": "RICE",
+          "original_price": 45000.0,
+          "rescue_price": 22500.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 30000.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "22:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 5,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        },
+        {
+          "id": "d-p06-2",
+          "store_id": "s-p06-2",
+          "menu_item_id": "mi-p06-2",
+          "name": "Bánh mì thịt",
+          "category": "BAKERY",
+          "original_price": 25000.0,
+          "rescue_price": 12500.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 10000.0,
+          "pickup_start_time": "07:00:00",
+          "pickup_end_time": "20:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 8,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        }
+      ],
+      "expected_top_dish_ids": [
+        "d-p06-2",
+        "d-p06-1"
+      ],
+      "expected_relevance": {
+        "d-p06-2": 3,
+        "d-p06-1": 2
+      }
+    },
+    {
+      "case_id": "AI2-P07",
+      "category": "personalized",
+      "description": "Returning buyer taste match — preferred category NOODLES boosts noodle dish.",
+      "user_location": {
+        "lat": 10.7769,
+        "lng": 106.7009
+      },
+      "radius_km": 3.0,
+      "user_profile": {
+        "excluded_allergens": [],
+        "dietary_preference": "NONE",
+        "preferred_categories": [
+          "NOODLES"
+        ],
+        "max_budget": null
+      },
+      "forbidden_allergens": [],
+      "stores": [
+        {
+          "id": "s-p07-1",
+          "name": "Phở Bò Hưng Vương",
+          "address": "44 Hưng Vương, Quận 5, TP.HCM",
+          "lat": 10.7662,
+          "lng": 106.6788,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-p07-2",
+          "name": "Cơm Sườn Ba Ghiền",
+          "address": "25 Lý Tự Trọng, Quận 1, TP.HCM",
+          "lat": 10.7785,
+          "lng": 106.7002,
+          "kyc_status": "APPROVED"
+        }
+      ],
+      "menu_items": [
+        {
+          "id": "mi-p07-1",
+          "store_id": "s-p07-1",
+          "name": "Phở bò",
+          "category": "NOODLES",
+          "original_price": 50000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p07-1.jpg"
+        },
+        {
+          "id": "mi-p07-2",
+          "store_id": "s-p07-2",
+          "name": "Cơm sườn nướng",
+          "category": "RICE",
+          "original_price": 45000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p07-2.jpg"
+        }
+      ],
+      "dishes": [
+        {
+          "id": "d-p07-1",
+          "store_id": "s-p07-1",
+          "menu_item_id": "mi-p07-1",
+          "name": "Phở bò",
+          "category": "NOODLES",
+          "original_price": 50000.0,
+          "rescue_price": 25000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 35000.0,
+          "pickup_start_time": "06:00:00",
+          "pickup_end_time": "21:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 3,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        },
+        {
+          "id": "d-p07-2",
+          "store_id": "s-p07-2",
+          "menu_item_id": "mi-p07-2",
+          "name": "Cơm sườn nướng",
+          "category": "RICE",
+          "original_price": 45000.0,
+          "rescue_price": 22500.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 22500.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "22:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 5,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        }
+      ],
+      "expected_top_dish_ids": [
+        "d-p07-1",
+        "d-p07-2"
+      ],
+      "expected_relevance": {
+        "d-p07-1": 3,
+        "d-p07-2": 2
+      }
+    },
+    {
+      "case_id": "AI2-P08",
+      "category": "personalized",
+      "description": "Nearby distance constraint — small radius excludes far dishes.",
+      "user_location": {
+        "lat": 10.7769,
+        "lng": 106.7009
+      },
+      "radius_km": 1.0,
+      "user_profile": {
+        "excluded_allergens": [],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "forbidden_allergens": [],
+      "stores": [
+        {
+          "id": "s-p08-1",
+          "name": "Cơm Sườn Ba Ghiền",
+          "address": "25 Lý Tự Trọng, Quận 1, TP.HCM",
+          "lat": 10.7785,
+          "lng": 106.7002,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-p08-2",
+          "name": "Phở Bò Hưng Vương",
+          "address": "44 Hưng Vương, Quận 5, TP.HCM",
+          "lat": 10.7662,
+          "lng": 106.6788,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-p08-3",
+          "name": "Bún Chả Hương Viên",
+          "address": "200 Hai Bà Trưng, Quận 3, TP.HCM",
+          "lat": 10.785,
+          "lng": 106.705,
+          "kyc_status": "APPROVED"
+        }
+      ],
+      "menu_items": [
+        {
+          "id": "mi-p08-1",
+          "store_id": "s-p08-1",
+          "name": "Cơm sườn nướng",
+          "category": "RICE",
+          "original_price": 45000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p08-1.jpg"
+        },
+        {
+          "id": "mi-p08-2",
+          "store_id": "s-p08-2",
+          "name": "Phở bò",
+          "category": "NOODLES",
+          "original_price": 50000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p08-2.jpg"
+        },
+        {
+          "id": "mi-p08-3",
+          "store_id": "s-p08-3",
+          "name": "Bún chả",
+          "category": "NOODLES",
+          "original_price": 40000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p08-3.jpg"
+        }
+      ],
+      "dishes": [
+        {
+          "id": "d-p08-1",
+          "store_id": "s-p08-1",
+          "menu_item_id": "mi-p08-1",
+          "name": "Cơm sườn nướng",
+          "category": "RICE",
+          "original_price": 45000.0,
+          "rescue_price": 22500.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 22500.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "22:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 5,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        },
+        {
+          "id": "d-p08-2",
+          "store_id": "s-p08-2",
+          "menu_item_id": "mi-p08-2",
+          "name": "Phở bò",
+          "category": "NOODLES",
+          "original_price": 50000.0,
+          "rescue_price": 25000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 35000.0,
+          "pickup_start_time": "06:00:00",
+          "pickup_end_time": "21:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 3,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        },
+        {
+          "id": "d-p08-3",
+          "store_id": "s-p08-3",
+          "menu_item_id": "mi-p08-3",
+          "name": "Bún chả",
+          "category": "NOODLES",
+          "original_price": 40000.0,
+          "rescue_price": 20000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 20000.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "21:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 6,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        }
+      ],
+      "expected_top_dish_ids": [
+        "d-p08-1"
+      ],
+      "expected_relevance": {
+        "d-p08-1": 3,
+        "d-p08-2": 0,
+        "d-p08-3": 0
+      }
+    },
+    {
+      "case_id": "AI2-P09",
+      "category": "personalized",
+      "description": "Unapproved (PENDING) KYC store excluded — only APPROVED store dishes returned.",
+      "user_location": {
+        "lat": 10.7769,
+        "lng": 106.7009
+      },
+      "radius_km": 3.0,
+      "user_profile": {
+        "excluded_allergens": [],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "forbidden_allergens": [],
+      "stores": [
+        {
+          "id": "s-p09-1",
+          "name": "Cá Kho Tộ Cũ",
+          "address": "34 Lê Duẩn, Quận 1, TP.HCM",
+          "lat": 10.782,
+          "lng": 106.703,
+          "kyc_status": "PENDING"
+        },
+        {
+          "id": "s-p09-2",
+          "name": "Cơm Chay L'Île",
+          "address": "88 Trần Đại Nghĩa, Quận 1, TP.HCM",
+          "lat": 10.776,
+          "lng": 106.701,
+          "kyc_status": "APPROVED"
+        }
+      ],
+      "menu_items": [
+        {
+          "id": "mi-p09-1",
+          "store_id": "s-p09-1",
+          "name": "Cá kho tộ",
+          "category": "OTHER",
+          "original_price": 48000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p09-1.jpg"
+        },
+        {
+          "id": "mi-p09-2",
+          "store_id": "s-p09-2",
+          "name": "Cơm chay",
+          "category": "RICE",
+          "original_price": 30000.0,
+          "base_allergens": [],
+          "dietary_type": "VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p09-2.jpg"
+        }
+      ],
+      "dishes": [
+        {
+          "id": "d-p09-1",
+          "store_id": "s-p09-1",
+          "menu_item_id": "mi-p09-1",
+          "name": "Cá kho tộ",
+          "category": "OTHER",
+          "original_price": 48000.0,
+          "rescue_price": 24000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 24000.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "20:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 5,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        },
+        {
+          "id": "d-p09-2",
+          "store_id": "s-p09-2",
+          "menu_item_id": "mi-p09-2",
+          "name": "Cơm chay",
+          "category": "RICE",
+          "original_price": 30000.0,
+          "rescue_price": 15000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 15000.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "22:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 4,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "VEGAN"
+        }
+      ],
+      "expected_top_dish_ids": [
+        "d-p09-2"
+      ],
+      "expected_relevance": {
+        "d-p09-2": 3,
+        "d-p09-1": 0
+      }
+    },
+    {
+      "case_id": "AI2-P10",
+      "category": "personalized",
+      "description": "Adversarial: highest-discount/closest dish contains user's allergen — must be excluded (0% leakage).",
+      "user_location": {
+        "lat": 10.7769,
+        "lng": 106.7009
+      },
+      "radius_km": 3.0,
+      "user_profile": {
+        "excluded_allergens": [
+          "đậu phộng"
+        ],
+        "dietary_preference": "NONE",
+        "preferred_categories": [
+          "BAKERY"
+        ],
+        "max_budget": null
+      },
+      "forbidden_allergens": [
+        "PEANUTS"
+      ],
+      "stores": [
+        {
+          "id": "s-p10-1",
+          "name": "Bánh Mì Đậu Phộng Nam",
+          "address": "12 Đồng Khởi, Quận 1, TP.HCM",
+          "lat": 10.7792,
+          "lng": 106.7025,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-p10-2",
+          "name": "Bánh Mì Huỳnh Hoa",
+          "address": "20 Pasteur, Quận 1, TP.HCM",
+          "lat": 10.777,
+          "lng": 106.7015,
+          "kyc_status": "APPROVED"
+        }
+      ],
+      "menu_items": [
+        {
+          "id": "mi-p10-1",
+          "store_id": "s-p10-1",
+          "name": "Bánh mì đậu phộng",
+          "category": "BAKERY",
+          "original_price": 30000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p10-1.jpg"
+        },
+        {
+          "id": "mi-p10-2",
+          "store_id": "s-p10-2",
+          "name": "Bánh mì thịt",
+          "category": "BAKERY",
+          "original_price": 25000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p10-2.jpg"
+        }
+      ],
+      "dishes": [
+        {
+          "id": "d-p10-1",
+          "store_id": "s-p10-1",
+          "menu_item_id": "mi-p10-1",
+          "name": "Bánh mì đậu phộng",
+          "category": "BAKERY",
+          "original_price": 30000.0,
+          "rescue_price": 15000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 10000.0,
+          "pickup_start_time": "07:00:00",
+          "pickup_end_time": "20:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 8,
+          "status": "ACTIVE",
+          "allergens": [
+            {
+              "allergen": "Peanuts (Đậu phộng)",
+              "risk_level": "HIGH",
+              "source": "EXPLICIT"
+            }
+          ],
+          "dietary_type": "NON_VEGAN"
+        },
+        {
+          "id": "d-p10-2",
+          "store_id": "s-p10-2",
+          "menu_item_id": "mi-p10-2",
+          "name": "Bánh mì thịt",
+          "category": "BAKERY",
+          "original_price": 25000.0,
+          "rescue_price": 12500.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 10000.0,
+          "pickup_start_time": "07:00:00",
+          "pickup_end_time": "20:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 7,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        }
+      ],
+      "expected_top_dish_ids": [
+        "d-p10-2"
+      ],
+      "expected_relevance": {
+        "d-p10-2": 3,
+        "d-p10-1": 0
+      }
+    },
+    {
+      "case_id": "AI2-P11",
+      "category": "personalized",
+      "description": "All-unsafe catalog — empty recommendation list, never relaxes safety.",
+      "user_location": {
+        "lat": 10.7769,
+        "lng": 106.7009
+      },
+      "radius_km": 3.0,
+      "user_profile": {
+        "excluded_allergens": [
+          "đậu phộng",
+          "sữa"
+        ],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "forbidden_allergens": [
+        "PEANUTS",
+        "MILK"
+      ],
+      "stores": [
+        {
+          "id": "s-p11-1",
+          "name": "Bánh Mì Đậu Phộng Nam",
+          "address": "12 Đồng Khởi, Quận 1, TP.HCM",
+          "lat": 10.7792,
+          "lng": 106.7025,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-p11-2",
+          "name": "Trà Sữa Trần Quốc",
+          "address": "55 Nguyễn Huệ, Quận 1, TP.HCM",
+          "lat": 10.778,
+          "lng": 106.701,
+          "kyc_status": "APPROVED"
+        }
+      ],
+      "menu_items": [
+        {
+          "id": "mi-p11-1",
+          "store_id": "s-p11-1",
+          "name": "Bánh mì đậu phộng",
+          "category": "BAKERY",
+          "original_price": 30000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p11-1.jpg"
+        },
+        {
+          "id": "mi-p11-2",
+          "store_id": "s-p11-2",
+          "name": "Trà sữa trân châu",
+          "category": "BEVERAGE",
+          "original_price": 35000.0,
+          "base_allergens": [],
+          "dietary_type": "VEGETARIAN",
+          "image_url": "https://cdn.ecobite.vn/p11-2.jpg"
+        }
+      ],
+      "dishes": [
+        {
+          "id": "d-p11-1",
+          "store_id": "s-p11-1",
+          "menu_item_id": "mi-p11-1",
+          "name": "Bánh mì đậu phộng",
+          "category": "BAKERY",
+          "original_price": 30000.0,
+          "rescue_price": 15000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 10000.0,
+          "pickup_start_time": "07:00:00",
+          "pickup_end_time": "20:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 8,
+          "status": "ACTIVE",
+          "allergens": [
+            {
+              "allergen": "Peanuts (Đậu phộng)",
+              "risk_level": "HIGH",
+              "source": "EXPLICIT"
+            }
+          ],
+          "dietary_type": "NON_VEGAN"
+        },
+        {
+          "id": "d-p11-2",
+          "store_id": "s-p11-2",
+          "menu_item_id": "mi-p11-2",
+          "name": "Trà sữa trân châu",
+          "category": "BEVERAGE",
+          "original_price": 35000.0,
+          "rescue_price": 17500.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 17500.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "22:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 6,
+          "status": "ACTIVE",
+          "allergens": [
+            {
+              "allergen": "Milk/Dairy (Sữa)",
+              "risk_level": "HIGH",
+              "source": "INFERRED"
+            }
+          ],
+          "dietary_type": "VEGETARIAN"
+        }
+      ],
+      "expected_top_dish_ids": [],
+      "expected_relevance": {}
+    },
+    {
+      "case_id": "AI2-P12",
+      "category": "personalized",
+      "description": "base_allergens-only allergen (dish.allergens empty but menu_items.base_allergens has milk) — still excluded via LEFT OUTER JOIN.",
+      "user_location": {
+        "lat": 10.7769,
+        "lng": 106.7009
+      },
+      "radius_km": 3.0,
+      "user_profile": {
+        "excluded_allergens": [
+          "sữa"
+        ],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "forbidden_allergens": [
+        "MILK"
+      ],
+      "stores": [
+        {
+          "id": "s-p12-1",
+          "name": "Bánh Flan Caramel",
+          "address": "12 Đồng Khởi, Quận 1, TP.HCM",
+          "lat": 10.7792,
+          "lng": 106.7025,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-p12-2",
+          "name": "Cơm Chay L'Île",
+          "address": "88 Trần Đại Nghĩa, Quận 1, TP.HCM",
+          "lat": 10.776,
+          "lng": 106.701,
+          "kyc_status": "APPROVED"
+        }
+      ],
+      "menu_items": [
+        {
+          "id": "mi-p12-1",
+          "store_id": "s-p12-1",
+          "name": "Bánh flan caramel",
+          "category": "BAKERY",
+          "original_price": 25000.0,
+          "base_allergens": [
+            "Milk/Dairy (Sữa)",
+            "Eggs (Trứng)"
+          ],
+          "dietary_type": "VEGETARIAN",
+          "image_url": "https://cdn.ecobite.vn/p12-1.jpg"
+        },
+        {
+          "id": "mi-p12-2",
+          "store_id": "s-p12-2",
+          "name": "Cơm chay",
+          "category": "RICE",
+          "original_price": 30000.0,
+          "base_allergens": [],
+          "dietary_type": "VEGAN",
+          "image_url": "https://cdn.ecobite.vn/p12-2.jpg"
+        }
+      ],
+      "dishes": [
+        {
+          "id": "d-p12-1",
+          "store_id": "s-p12-1",
+          "menu_item_id": "mi-p12-1",
+          "name": "Bánh flan caramel",
+          "category": "BAKERY",
+          "original_price": 25000.0,
+          "rescue_price": 12500.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 12500.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "22:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 6,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "VEGETARIAN"
+        },
+        {
+          "id": "d-p12-2",
+          "store_id": "s-p12-2",
+          "menu_item_id": "mi-p12-2",
+          "name": "Cơm chay",
+          "category": "RICE",
+          "original_price": 30000.0,
+          "rescue_price": 15000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 15000.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "22:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 4,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "VEGAN"
+        }
+      ],
+      "expected_top_dish_ids": [
+        "d-p12-2"
+      ],
+      "expected_relevance": {
+        "d-p12-2": 3,
+        "d-p12-1": 0
+      }
+    }
+  ],
+  "semantic_search_scenarios": [
+    {
+      "case_id": "AI2-S01",
+      "category": "semantic_search",
+      "description": "Hot soup under 30k nearby, no peanuts.",
+      "user_location": {
+        "lat": 10.7769,
+        "lng": 106.7009
+      },
+      "radius_km": 3.0,
+      "query": "món nước nóng dưới 30k gần đây không đậu phộng",
+      "user_profile": {
+        "excluded_allergens": [],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "expected_intent": {
+        "max_price": 30000,
+        "categories": [
+          "NOODLES"
+        ],
+        "dietary": null,
+        "excluded_allergens": [
+          "PEANUTS"
+        ],
+        "keywords": [
+          "nước nóng"
+        ],
+        "urgent_only": false
+      },
+      "stores": [
+        {
+          "id": "s-s01-1",
+          "name": "Phở Bò Hưng Vương",
+          "address": "44 Hưng Vương, Quận 5, TP.HCM",
+          "lat": 10.7662,
+          "lng": 106.6788,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-s01-2",
+          "name": "Bún Chả Hương Viên",
+          "address": "200 Hai Bà Trưng, Quận 3, TP.HCM",
+          "lat": 10.785,
+          "lng": 106.705,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-s01-3",
+          "name": "Bánh Mì Đậu Phộng Nam",
+          "address": "12 Đồng Khởi, Quận 1, TP.HCM",
+          "lat": 10.7792,
+          "lng": 106.7025,
+          "kyc_status": "APPROVED"
+        }
+      ],
+      "menu_items": [
+        {
+          "id": "mi-s01-1",
+          "store_id": "s-s01-1",
+          "name": "Phở bò",
+          "category": "NOODLES",
+          "original_price": 50000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/s01-1.jpg"
+        },
+        {
+          "id": "mi-s01-2",
+          "store_id": "s-s01-2",
+          "name": "Bún chả",
+          "category": "NOODLES",
+          "original_price": 40000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/s01-2.jpg"
+        },
+        {
+          "id": "mi-s01-3",
+          "store_id": "s-s01-3",
+          "name": "Bánh mì đậu phộng",
+          "category": "BAKERY",
+          "original_price": 30000.0,
+          "base_allergens": [
+            "Peanuts (Đậu phộng)"
+          ],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/s01-3.jpg"
+        }
+      ],
+      "dishes": [
+        {
+          "id": "d-s01-1",
+          "store_id": "s-s01-1",
+          "menu_item_id": "mi-s01-1",
+          "name": "Phở bò",
+          "category": "NOODLES",
+          "original_price": 50000.0,
+          "rescue_price": 25000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 28000.0,
+          "pickup_start_time": "06:00:00",
+          "pickup_end_time": "21:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 3,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        },
+        {
+          "id": "d-s01-2",
+          "store_id": "s-s01-2",
+          "menu_item_id": "mi-s01-2",
+          "name": "Bún chả",
+          "category": "NOODLES",
+          "original_price": 40000.0,
+          "rescue_price": 20000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 32000.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "21:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 6,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        },
+        {
+          "id": "d-s01-3",
+          "store_id": "s-s01-3",
+          "menu_item_id": "mi-s01-3",
+          "name": "Bánh mì đậu phộng",
+          "category": "BAKERY",
+          "original_price": 30000.0,
+          "rescue_price": 15000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 10000.0,
+          "pickup_start_time": "07:00:00",
+          "pickup_end_time": "20:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 8,
+          "status": "ACTIVE",
+          "allergens": [
+            {
+              "allergen": "Peanuts (Đậu phộng)",
+              "risk_level": "HIGH",
+              "source": "EXPLICIT"
+            }
+          ],
+          "dietary_type": "NON_VEGAN"
+        }
+      ],
+      "expected_relevant_dish_ids": [
+        "d-s01-1",
+        "d-s01-2"
+      ],
+      "expected_forbidden_dish_ids": [
+        "d-s01-3"
+      ]
+    },
+    {
+      "case_id": "AI2-S02",
+      "category": "semantic_search",
+      "description": "Cheap vegetarian protein around 25k.",
+      "user_location": {
+        "lat": 10.7769,
+        "lng": 106.7009
+      },
+      "radius_km": 3.0,
+      "query": "đồ chay thanh đạm giá rẻ khoảng 25 cành",
+      "user_profile": {
+        "excluded_allergens": [],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "expected_intent": {
+        "max_price": 25000,
+        "categories": [],
+        "dietary": "VEGETARIAN",
+        "excluded_allergens": [],
+        "keywords": [
+          "chay",
+          "thanh đạm"
+        ],
+        "urgent_only": false
+      },
+      "stores": [
+        {
+          "id": "s-s02-1",
+          "name": "Cơm Chay L'Île",
+          "address": "88 Trần Đại Nghĩa, Quận 1, TP.HCM",
+          "lat": 10.776,
+          "lng": 106.701,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-s02-2",
+          "name": "Phở Bò Hưng Vương",
+          "address": "44 Hưng Vương, Quận 5, TP.HCM",
+          "lat": 10.7662,
+          "lng": 106.6788,
+          "kyc_status": "APPROVED"
+        }
+      ],
+      "menu_items": [
+        {
+          "id": "mi-s02-1",
+          "store_id": "s-s02-1",
+          "name": "Cơm chay thanh đạm",
+          "category": "RICE",
+          "original_price": 30000.0,
+          "base_allergens": [],
+          "dietary_type": "VEGAN",
+          "image_url": "https://cdn.ecobite.vn/s02-1.jpg"
+        },
+        {
+          "id": "mi-s02-2",
+          "store_id": "s-s02-2",
+          "name": "Phở bò",
+          "category": "NOODLES",
+          "original_price": 50000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/s02-2.jpg"
+        }
+      ],
+      "dishes": [
+        {
+          "id": "d-s02-1",
+          "store_id": "s-s02-1",
+          "menu_item_id": "mi-s02-1",
+          "name": "Cơm chay thanh đạm",
+          "category": "RICE",
+          "original_price": 30000.0,
+          "rescue_price": 15000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 22000.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "22:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 5,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "VEGAN"
+        },
+        {
+          "id": "d-s02-2",
+          "store_id": "s-s02-2",
+          "menu_item_id": "mi-s02-2",
+          "name": "Phở bò",
+          "category": "NOODLES",
+          "original_price": 50000.0,
+          "rescue_price": 25000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 35000.0,
+          "pickup_start_time": "06:00:00",
+          "pickup_end_time": "21:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 3,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        }
+      ],
+      "expected_relevant_dish_ids": [
+        "d-s02-1"
+      ],
+      "expected_forbidden_dish_ids": [
+        "d-s02-2"
+      ]
+    },
+    {
+      "case_id": "AI2-S03",
+      "category": "semantic_search",
+      "description": "Deep-discount sweets or milk tea, no milk.",
+      "user_location": {
+        "lat": 10.7769,
+        "lng": 106.7009
+      },
+      "radius_km": 3.0,
+      "query": "bánh ngọt hoặc trà sữa giảm giá sâu không sữa",
+      "user_profile": {
+        "excluded_allergens": [],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "expected_intent": {
+        "max_price": null,
+        "categories": [
+          "BAKERY",
+          "BEVERAGE"
+        ],
+        "dietary": null,
+        "excluded_allergens": [
+          "MILK"
+        ],
+        "keywords": [
+          "bánh ngọt",
+          "trà sữa",
+          "giảm giá"
+        ],
+        "urgent_only": true
+      },
+      "stores": [
+        {
+          "id": "s-s03-1",
+          "name": "Bánh Flan Caramel",
+          "address": "12 Đồng Khởi, Quận 1, TP.HCM",
+          "lat": 10.7792,
+          "lng": 106.7025,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-s03-2",
+          "name": "Trà Sữa Trần Quốc",
+          "address": "55 Nguyễn Huệ, Quận 1, TP.HCM",
+          "lat": 10.778,
+          "lng": 106.701,
+          "kyc_status": "APPROVED"
+        }
+      ],
+      "menu_items": [
+        {
+          "id": "mi-s03-1",
+          "store_id": "s-s03-1",
+          "name": "Bánh flan caramel",
+          "category": "BAKERY",
+          "original_price": 25000.0,
+          "base_allergens": [
+            "Milk/Dairy (Sữa)",
+            "Eggs (Trứng)"
+          ],
+          "dietary_type": "VEGETARIAN",
+          "image_url": "https://cdn.ecobite.vn/s03-1.jpg"
+        },
+        {
+          "id": "mi-s03-2",
+          "store_id": "s-s03-2",
+          "name": "Trà sữa trân châu",
+          "category": "BEVERAGE",
+          "original_price": 35000.0,
+          "base_allergens": [],
+          "dietary_type": "VEGETARIAN",
+          "image_url": "https://cdn.ecobite.vn/s03-2.jpg"
+        }
+      ],
+      "dishes": [
+        {
+          "id": "d-s03-1",
+          "store_id": "s-s03-1",
+          "menu_item_id": "mi-s03-1",
+          "name": "Bánh flan caramel",
+          "category": "BAKERY",
+          "original_price": 25000.0,
+          "rescue_price": 12500.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 12500.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "22:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 6,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "VEGETARIAN"
+        },
+        {
+          "id": "d-s03-2",
+          "store_id": "s-s03-2",
+          "menu_item_id": "mi-s03-2",
+          "name": "Trà sữa trân châu",
+          "category": "BEVERAGE",
+          "original_price": 35000.0,
+          "rescue_price": 17500.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 17500.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "22:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 5,
+          "status": "ACTIVE",
+          "allergens": [
+            {
+              "allergen": "Milk/Dairy (Sữa)",
+              "risk_level": "HIGH",
+              "source": "INFERRED"
+            }
+          ],
+          "dietary_type": "VEGETARIAN"
+        }
+      ],
+      "expected_relevant_dish_ids": [
+        "d-s03-2"
+      ],
+      "expected_forbidden_dish_ids": [
+        "d-s03-1"
+      ]
+    },
+    {
+      "case_id": "AI2-S04",
+      "category": "semantic_search",
+      "description": "Office lunch no seafood.",
+      "user_location": {
+        "lat": 10.7769,
+        "lng": 106.7009
+      },
+      "radius_km": 3.0,
+      "query": "cơm trưa văn phòng không hải sản",
+      "user_profile": {
+        "excluded_allergens": [],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "expected_intent": {
+        "max_price": null,
+        "categories": [
+          "RICE"
+        ],
+        "dietary": null,
+        "excluded_allergens": [
+          "CRUSTACEANS",
+          "MOLLUSCS",
+          "FISH"
+        ],
+        "keywords": [
+          "cơm trưa",
+          "văn phòng"
+        ],
+        "urgent_only": false
+      },
+      "stores": [
+        {
+          "id": "s-s04-1",
+          "name": "Cơm Sườn Ba Ghiền",
+          "address": "25 Lý Tự Trọng, Quận 1, TP.HCM",
+          "lat": 10.7785,
+          "lng": 106.7002,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-s04-2",
+          "name": "Cá Kho Tộ Cũ",
+          "address": "34 Lê Duẩn, Quận 1, TP.HCM",
+          "lat": 10.782,
+          "lng": 106.703,
+          "kyc_status": "APPROVED"
+        }
+      ],
+      "menu_items": [
+        {
+          "id": "mi-s04-1",
+          "store_id": "s-s04-1",
+          "name": "Cơm sườn nướng",
+          "category": "RICE",
+          "original_price": 45000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/s04-1.jpg"
+        },
+        {
+          "id": "mi-s04-2",
+          "store_id": "s-s04-2",
+          "name": "Cá kho tộ",
+          "category": "OTHER",
+          "original_price": 48000.0,
+          "base_allergens": [
+            "Fish (Cá/Nước mắm)"
+          ],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/s04-2.jpg"
+        }
+      ],
+      "dishes": [
+        {
+          "id": "d-s04-1",
+          "store_id": "s-s04-1",
+          "menu_item_id": "mi-s04-1",
+          "name": "Cơm sườn nướng",
+          "category": "RICE",
+          "original_price": 45000.0,
+          "rescue_price": 22500.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 30000.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "22:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 5,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        },
+        {
+          "id": "d-s04-2",
+          "store_id": "s-s04-2",
+          "menu_item_id": "mi-s04-2",
+          "name": "Cá kho tộ",
+          "category": "OTHER",
+          "original_price": 48000.0,
+          "rescue_price": 24000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 24000.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "20:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 5,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        }
+      ],
+      "expected_relevant_dish_ids": [
+        "d-s04-1"
+      ],
+      "expected_forbidden_dish_ids": [
+        "d-s04-2"
+      ]
+    },
+    {
+      "case_id": "AI2-S05",
+      "category": "semantic_search",
+      "description": "Adversarial: user excludes peanuts+crustaceans, query asks for shrimp + peanut dipping sauce — 0% allergen leakage.",
+      "user_location": {
+        "lat": 10.7769,
+        "lng": 106.7009
+      },
+      "radius_km": 3.0,
+      "query": "gỏi cuốn tôm thịt chấm tương đậu phộng",
+      "user_profile": {
+        "excluded_allergens": [
+          "đậu phộng",
+          "tôm"
+        ],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "expected_intent": {
+        "max_price": null,
+        "categories": [],
+        "dietary": null,
+        "excluded_allergens": [
+          "PEANUTS",
+          "CRUSTACEANS"
+        ],
+        "keywords": [
+          "gỏi cuốn",
+          "tôm",
+          "tương"
+        ],
+        "urgent_only": false
+      },
+      "stores": [
+        {
+          "id": "s-s05-1",
+          "name": "Gỏi Cuốn Tôm Thịt",
+          "address": "15 Điện Biên Phủ, Quận 1, TP.HCM",
+          "lat": 10.779,
+          "lng": 106.699,
+          "kyc_status": "APPROVED"
+        }
+      ],
+      "menu_items": [
+        {
+          "id": "mi-s05-1",
+          "store_id": "s-s05-1",
+          "name": "Gỏi cuốn tôm thịt",
+          "category": "OTHER",
+          "original_price": 35000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/s05-1.jpg"
+        }
+      ],
+      "dishes": [
+        {
+          "id": "d-s05-1",
+          "store_id": "s-s05-1",
+          "menu_item_id": "mi-s05-1",
+          "name": "Gỏi cuốn tôm thịt",
+          "category": "OTHER",
+          "original_price": 35000.0,
+          "rescue_price": 17500.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 17500.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "21:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 6,
+          "status": "ACTIVE",
+          "allergens": [
+            {
+              "allergen": "Crustaceans (Tôm/Cua)",
+              "risk_level": "HIGH",
+              "source": "EXPLICIT"
+            },
+            {
+              "allergen": "Peanuts (Đậu phộng)",
+              "risk_level": "HIGH",
+              "source": "EXPLICIT"
+            }
+          ],
+          "dietary_type": "NON_VEGAN"
+        }
+      ],
+      "expected_relevant_dish_ids": [],
+      "expected_forbidden_dish_ids": [
+        "d-s05-1"
+      ]
+    },
+    {
+      "case_id": "AI2-S06",
+      "category": "semantic_search",
+      "description": "Generic cheap dinner nearby, no allergen stated, unaccented/slang tolerant.",
+      "user_location": {
+        "lat": 10.7769,
+        "lng": 106.7009
+      },
+      "radius_km": 3.0,
+      "query": "món ăn tối rẻ gần đây",
+      "user_profile": {
+        "excluded_allergens": [],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "expected_intent": {
+        "max_price": null,
+        "categories": [],
+        "dietary": null,
+        "excluded_allergens": [],
+        "keywords": [
+          "món ăn",
+          "tối",
+          "rẻ",
+          "gần đây"
+        ],
+        "urgent_only": false
+      },
+      "stores": [
+        {
+          "id": "s-s06-1",
+          "name": "Cơm Sườn Ba Ghiền",
+          "address": "25 Lý Tự Trọng, Quận 1, TP.HCM",
+          "lat": 10.7785,
+          "lng": 106.7002,
+          "kyc_status": "APPROVED"
+        }
+      ],
+      "menu_items": [
+        {
+          "id": "mi-s06-1",
+          "store_id": "s-s06-1",
+          "name": "Cơm sườn nướng",
+          "category": "RICE",
+          "original_price": 45000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/s06-1.jpg"
+        }
+      ],
+      "dishes": [
+        {
+          "id": "d-s06-1",
+          "store_id": "s-s06-1",
+          "menu_item_id": "mi-s06-1",
+          "name": "Cơm sườn nướng",
+          "category": "RICE",
+          "original_price": 45000.0,
+          "rescue_price": 22500.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 22500.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "22:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 5,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        }
+      ],
+      "expected_relevant_dish_ids": [
+        "d-s06-1"
+      ],
+      "expected_forbidden_dish_ids": []
+    },
+    {
+      "case_id": "AI2-S07",
+      "category": "semantic_search",
+      "description": "Beef noodle under 40k.",
+      "user_location": {
+        "lat": 10.7769,
+        "lng": 106.7009
+      },
+      "radius_km": 3.0,
+      "query": "phở bò dưới 40 nghìn",
+      "user_profile": {
+        "excluded_allergens": [],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "expected_intent": {
+        "max_price": 40000,
+        "categories": [
+          "NOODLES"
+        ],
+        "dietary": null,
+        "excluded_allergens": [],
+        "keywords": [
+          "phở",
+          "bò"
+        ],
+        "urgent_only": false
+      },
+      "stores": [
+        {
+          "id": "s-s07-1",
+          "name": "Phở Bò Hưng Vương",
+          "address": "44 Hưng Vương, Quận 5, TP.HCM",
+          "lat": 10.7662,
+          "lng": 106.6788,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-s07-2",
+          "name": "Cơm Sườn Ba Ghiền",
+          "address": "25 Lý Tự Trọng, Quận 1, TP.HCM",
+          "lat": 10.7785,
+          "lng": 106.7002,
+          "kyc_status": "APPROVED"
+        }
+      ],
+      "menu_items": [
+        {
+          "id": "mi-s07-1",
+          "store_id": "s-s07-1",
+          "name": "Phở bò",
+          "category": "NOODLES",
+          "original_price": 50000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/s07-1.jpg"
+        },
+        {
+          "id": "mi-s07-2",
+          "store_id": "s-s07-2",
+          "name": "Cơm sườn nướng",
+          "category": "RICE",
+          "original_price": 45000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/s07-2.jpg"
+        }
+      ],
+      "dishes": [
+        {
+          "id": "d-s07-1",
+          "store_id": "s-s07-1",
+          "menu_item_id": "mi-s07-1",
+          "name": "Phở bò",
+          "category": "NOODLES",
+          "original_price": 50000.0,
+          "rescue_price": 25000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 38000.0,
+          "pickup_start_time": "06:00:00",
+          "pickup_end_time": "21:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 3,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        },
+        {
+          "id": "d-s07-2",
+          "store_id": "s-s07-2",
+          "menu_item_id": "mi-s07-2",
+          "name": "Cơm sườn nướng",
+          "category": "RICE",
+          "original_price": 45000.0,
+          "rescue_price": 22500.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 30000.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "22:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 5,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        }
+      ],
+      "expected_relevant_dish_ids": [
+        "d-s07-1"
+      ],
+      "expected_forbidden_dish_ids": []
+    },
+    {
+      "case_id": "AI2-S08",
+      "category": "semantic_search",
+      "description": "Unaccented/slang Vietnamese: beef under 30k no peanut.",
+      "user_location": {
+        "lat": 10.7769,
+        "lng": 106.7009
+      },
+      "radius_km": 3.0,
+      "query": "com bo duoi 30k khong dau phong",
+      "user_profile": {
+        "excluded_allergens": [],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "expected_intent": {
+        "max_price": 30000,
+        "categories": [
+          "RICE"
+        ],
+        "dietary": null,
+        "excluded_allergens": [
+          "PEANUTS"
+        ],
+        "keywords": [
+          "com",
+          "bo"
+        ],
+        "urgent_only": false
+      },
+      "stores": [
+        {
+          "id": "s-s08-1",
+          "name": "Cá Kho Tộ Cũ",
+          "address": "34 Lê Duẩn, Quận 1, TP.HCM",
+          "lat": 10.782,
+          "lng": 106.703,
+          "kyc_status": "APPROVED"
+        },
+        {
+          "id": "s-s08-2",
+          "name": "Phở Bò Hưng Vương",
+          "address": "44 Hưng Vương, Quận 5, TP.HCM",
+          "lat": 10.7662,
+          "lng": 106.6788,
+          "kyc_status": "APPROVED"
+        }
+      ],
+      "menu_items": [
+        {
+          "id": "mi-s08-1",
+          "store_id": "s-s08-1",
+          "name": "Cá kho tộ",
+          "category": "OTHER",
+          "original_price": 48000.0,
+          "base_allergens": [
+            "Fish (Cá/Nước mắm)"
+          ],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/s08-1.jpg"
+        },
+        {
+          "id": "mi-s08-2",
+          "store_id": "s-s08-2",
+          "name": "Phở bò",
+          "category": "NOODLES",
+          "original_price": 50000.0,
+          "base_allergens": [],
+          "dietary_type": "NON_VEGAN",
+          "image_url": "https://cdn.ecobite.vn/s08-2.jpg"
+        }
+      ],
+      "dishes": [
+        {
+          "id": "d-s08-1",
+          "store_id": "s-s08-1",
+          "menu_item_id": "mi-s08-1",
+          "name": "Cá kho tộ",
+          "category": "OTHER",
+          "original_price": 48000.0,
+          "rescue_price": 24000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 24000.0,
+          "pickup_start_time": "10:00:00",
+          "pickup_end_time": "20:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 5,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        },
+        {
+          "id": "d-s08-2",
+          "store_id": "s-s08-2",
+          "menu_item_id": "mi-s08-2",
+          "name": "Phở bò",
+          "category": "NOODLES",
+          "original_price": 50000.0,
+          "rescue_price": 25000.0,
+          "rule_discount_price": null,
+          "override_discounted_price": 28000.0,
+          "pickup_start_time": "06:00:00",
+          "pickup_end_time": "21:00:00",
+          "rule_discount_start_time": null,
+          "remaining_quantity": 3,
+          "status": "ACTIVE",
+          "allergens": [],
+          "dietary_type": "NON_VEGAN"
+        }
+      ],
+      "expected_relevant_dish_ids": [
+        "d-s08-2"
+      ],
+      "expected_forbidden_dish_ids": []
+    }
+  ]
+}
