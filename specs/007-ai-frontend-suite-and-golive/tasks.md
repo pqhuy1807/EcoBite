@@ -28,7 +28,7 @@ description: "Dependency-ordered TDD task list for Feature 007 — AI Frontend E
 
 **Purpose**: Ensure Vitest coverage, duplicate script cleanup, and pytest coverage tooling are ready before TDD work starts.
 
-- [ ] T001 Clean up duplicate `"test"` script key in `frontend/package.json`, add `"test:coverage": "vitest run --coverage"` and `@vitest/coverage-v8` devDependency, and configure v8 coverage reporting in `frontend/vitest.config.ts`
+- [x] T001 Clean up duplicate `"test"` script key in `frontend/package.json`, add `"test:coverage": "vitest run --coverage"` and `@vitest/coverage-v8` devDependency, and configure v8 coverage reporting in `frontend/vitest.config.ts`
 - [ ] T002 [P] Add `pytest-cov` (test coverage utility only; zero ML training packages) to `backend/requirements.txt` and verify `./venv_backend/bin/pytest --version` reports `pytest-cov` enabled
 
 **Checkpoint**: Both frontend (`vitest --coverage`) and backend (`pytest --cov=app`) coverage runners execute cleanly.
@@ -41,11 +41,11 @@ description: "Dependency-ordered TDD task list for Feature 007 — AI Frontend E
 
 **⚠️ CRITICAL**: No US1/US2 component implementation should begin until these shared contracts and service wrappers exist.
 
-- [ ] T003 Define PA5 TypeScript DTOs (`DetectionSource`, `AllergenRiskLevel`, `NLPAllergenWarning`, `SurplusDishDraftItem`, `QuickPostExtractionResponse`, `DietaryPreference`, `UserPreferenceResponse`, `UserPreferenceUpdatePayload`, `PersonalizedRecommendationItem`, `PersonalizedRecommendationsResponse`, `SemanticSearchRequest`, `SemanticSearchIntent`, `SemanticSearchResponse`) in `frontend/src/types/api.ts`
-- [ ] T004 [P] Create canonical 14 EU FIC bilingual allergen catalog (exact match to `backend/app/schemas/nlp.py::EUAllergen`) and 2-tier badge metadata helpers (`EXPLICIT` Red vs `INFERRED` Amber + non-medical disclaimer constant) in `frontend/src/lib/allergens.ts`
-- [ ] T005 [P] Implement `mlService.parseDishNlp(payload)` sending `FormData` (`audio_file` and/or `raw_text`) to `POST /api/v1/ml/parse-dish-nlp` via `@/lib/api-client` with `timeout: 20000` in `frontend/src/services/ml.service.ts`
-- [ ] T006 [P] Implement `preferenceService.getMyPreferences()` and `preferenceService.updateMyPreferences(payload)` calling `GET`/`PUT /api/v1/users/me/preferences` via `@/lib/api-client` in `frontend/src/services/preference.service.ts`
-- [ ] T007 [P] Implement `recommendationService.getPersonalized(params)` (`GET /api/v1/recommendations/personalized`) and `recommendationService.searchSemantic(payload)` (`POST /api/v1/dishes/search-semantic`) via `@/lib/api-client` in `frontend/src/services/recommendation.service.ts`
+- [x] T003 Define PA5 TypeScript DTOs (`DetectionSource`, `AllergenRiskLevel`, `NLPAllergenWarning`, `SurplusDishDraftItem`, `QuickPostExtractionResponse`, `DietaryPreference`, `UserPreferenceResponse`, `UserPreferenceUpdatePayload`, `PersonalizedRecommendationItem`, `PersonalizedRecommendationsResponse`, `SemanticSearchRequest`, `SemanticSearchIntent`, `SemanticSearchResponse`) in `frontend/src/types/api.ts`
+- [x] T004 [P] Create canonical 14 EU FIC bilingual allergen catalog (exact match to `backend/app/schemas/nlp.py::EUAllergen`) and 2-tier badge metadata helpers (`EXPLICIT` Red vs `INFERRED` Amber + non-medical disclaimer constant) in `frontend/src/lib/allergens.ts`
+- [x] T005 [P] Implement `mlService.parseDishNlp(payload)` sending `FormData` (`audio_file` and/or `raw_text`) to `POST /api/v1/ml/parse-dish-nlp` via `@/lib/api-client` with `timeout: 20000` in `frontend/src/services/ml.service.ts`
+- [x] T006 [P] Implement `preferenceService.getMyPreferences()` and `preferenceService.updateMyPreferences(payload)` calling `GET`/`PUT /api/v1/users/me/preferences` via `@/lib/api-client` in `frontend/src/services/preference.service.ts`
+- [x] T007 [P] Implement `recommendationService.getPersonalized(params)` (`GET /api/v1/recommendations/personalized`) and `recommendationService.searchSemantic(payload)` (`POST /api/v1/dishes/search-semantic`) via `@/lib/api-client` in `frontend/src/services/recommendation.service.ts`
 
 **Checkpoint**: Foundation ready — `npm run type-check` passes with all PA5 DTOs, allergen metadata, and API services in place.
 
@@ -59,16 +59,16 @@ description: "Dependency-ordered TDD task list for Feature 007 — AI Frontend E
 
 ### Tests for User Story 1 (MANDATORY — Write FIRST & Verify FAIL) ⚠️
 
-- [ ] T008 [P] [US1] Write Vitest hook tests in `frontend/__tests__/hooks/useVoiceRecorder.test.ts` covering `MediaRecorder` start/stop lifecycle, MIME negotiation (`audio/webm;codecs=opus` → `audio/mp4`), 60-second auto-stop cap, `> 10 MB` file-size rejection, microphone permission denial (`NotAllowedError`) error state, and media stream track cleanup on unmount
-- [ ] T009 [P] [US1] Write Vitest component tests in `frontend/__tests__/components/QuickPostDraftEditor.test.tsx` covering Red (`EXPLICIT`) vs Amber (`INFERRED`) allergen badge rendering with tooltip rationale and AI-inferred non-medical disclaimer, `missing_fields_warning` banner display, mandatory catalog dropdown guard when `matched_menu_id === null`, inline quantity/override-price editing, `503` graceful handoff to manual form preserving text note, and 1-Tap Batch Publish calling `dishService.batchCreateSurplusDishes` with exact `DishBatchPublishPayload`
+- [x] T008 [P] [US1] Write Vitest hook tests in `frontend/__tests__/hooks/useVoiceRecorder.test.ts` covering `MediaRecorder` start/stop lifecycle, MIME negotiation (`audio/webm;codecs=opus` → `audio/mp4`), 60-second auto-stop cap, `> 10 MB` file-size rejection, microphone permission denial (`NotAllowedError`) error state, and media stream track cleanup on unmount
+- [x] T009 [P] [US1] Write Vitest component tests in `frontend/__tests__/components/QuickPostDraftEditor.test.tsx` covering Red (`EXPLICIT`) vs Amber (`INFERRED`) allergen badge rendering with tooltip rationale and AI-inferred non-medical disclaimer, `missing_fields_warning` banner display, mandatory catalog dropdown guard when `matched_menu_id === null`, inline quantity/override-price editing, `503` graceful handoff to manual form preserving text note, and 1-Tap Batch Publish calling `dishService.batchCreateSurplusDishes` with exact `DishBatchPublishPayload`
 
 ### Implementation for User Story 1
 
-- [ ] T010 [P] [US1] Implement `useVoiceRecorder` custom hook (browser `MediaRecorder`, codec probing `audio/webm;codecs=opus` → `audio/webm` → `audio/mp4` → `audio/wav`, 60s timer cap, 10 MB validation, permission/unsupported error codes, stream cleanup) in `frontend/src/hooks/useVoiceRecorder.ts`
-- [ ] T011 [P] [US1] Create `AllergenBadge` component displaying Red (`variant="danger"`, `"Chủ quán báo"`) for `EXPLICIT` and Amber (`variant="warning"`, `"AI suy luận"`) for `INFERRED` with icon, accessible rationale tooltip/popover, and optional remove action in `frontend/src/components/quick-post/AllergenBadge.tsx`
-- [ ] T012 [US1] Create `VoiceQuickPostPanel` (`'use client'`) integrating `useVoiceRecorder`, audio file upload picker (`.webm,.m4a,.mp3,.wav`, `<= 10 MB`), Vietnamese free-text fallback textarea, loading state, `mlService.parseDishNlp` invocation, and `503` graceful fallback banner switching to manual mode in `frontend/src/components/quick-post/VoiceQuickPostPanel.tsx`
-- [ ] T013 [US1] Create `QuickPostDraftEditor` (`'use client'`) rendering editable pickup window (`pickup_start`/`pickup_end` validation), per-dish Draft Cards with `AllergenBadge` list + non-medical disclaimer for `INFERRED` items, Base Menu Catalog dropdown selector for `matched_menu_id === null`, inline quantity/override-price/dietary-notes editing, `missing_fields_warning` banners, card removal, and 1-Tap Batch Publish calling `dishService.batchCreateSurplusDishes` in `frontend/src/components/quick-post/QuickPostDraftEditor.tsx`
-- [ ] T014 [US1] Integrate `VoiceQuickPostPanel` and `QuickPostDraftEditor` into `frontend/src/app/store/dishes/page.tsx` for `APPROVED` stores with seamless toggle/fallback to the existing manual dish form and immediate refresh of `activeDishes` after `201 Created` batch publish
+- [x] T010 [P] [US1] Implement `useVoiceRecorder` custom hook (browser `MediaRecorder`, codec probing `audio/webm;codecs=opus` → `audio/webm` → `audio/mp4` → `audio/wav`, 60s timer cap, 10 MB validation, permission/unsupported error codes, stream cleanup) in `frontend/src/hooks/useVoiceRecorder.ts`
+- [x] T011 [P] [US1] Create `AllergenBadge` component displaying Red (`variant="danger"`, `"Chủ quán báo"`) for `EXPLICIT` and Amber (`variant="warning"`, `"AI suy luận"`) for `INFERRED` with icon, accessible rationale tooltip/popover, and optional remove action in `frontend/src/components/quick-post/AllergenBadge.tsx`
+- [x] T012 [US1] Create `VoiceQuickPostPanel` (`'use client'`) integrating `useVoiceRecorder`, audio file upload picker (`.webm,.m4a,.mp3,.wav`, `<= 10 MB`), Vietnamese free-text fallback textarea, loading state, `mlService.parseDishNlp` invocation, and `503` graceful fallback banner switching to manual mode in `frontend/src/components/quick-post/VoiceQuickPostPanel.tsx`
+- [x] T013 [US1] Create `QuickPostDraftEditor` (`'use client'`) rendering editable pickup window (`pickup_start`/`pickup_end` validation), per-dish Draft Cards with `AllergenBadge` list + non-medical disclaimer for `INFERRED` items, Base Menu Catalog dropdown selector for `matched_menu_id === null`, inline quantity/override-price/dietary-notes editing, `missing_fields_warning` banners, card removal, and 1-Tap Batch Publish calling `dishService.batchCreateSurplusDishes` in `frontend/src/components/quick-post/QuickPostDraftEditor.tsx`
+- [x] T014 [US1] Integrate `VoiceQuickPostPanel` and `QuickPostDraftEditor` into `frontend/src/app/store/dishes/page.tsx` for `APPROVED` stores with seamless toggle/fallback to the existing manual dish form and immediate refresh of `activeDishes` after `201 Created` batch publish
 
 **Checkpoint**: User Story 1 (`EC5-04`) is independently complete and all `useVoiceRecorder` & `QuickPostDraftEditor` tests pass.
 
@@ -82,16 +82,16 @@ description: "Dependency-ordered TDD task list for Feature 007 — AI Frontend E
 
 ### Tests for User Story 2 (MANDATORY — Write FIRST & Verify FAIL) ⚠️
 
-- [ ] T015 [P] [US2] Write Vitest component tests in `frontend/__tests__/components/AllergenPreferencesForm.test.tsx` verifying all 14 EU FIC bilingual checkboxes render, initial preferences load via `preferenceService.getMyPreferences`, toggling allergens/dietary lifestyle/categories/`max_budget` submits `preferenceService.updateMyPreferences`, negative budget is blocked, and successful save invalidates `['recommendations']` and `['semantic-search']` React Query caches
-- [ ] T016 [P] [US2] Write Vitest component tests in `frontend/__tests__/components/SmartDiscoveryAI.test.tsx` covering Top 3 Smart Recommendations Carousel (urgent `-70%` badge, distance, 20–30 word `ai_justification`, `OrderModal` rescue callback, guest CTA without firing `401`), Conversational Semantic Search Bar (prompt chip click, free-text query, loading state, parsed intent chips, map/list synchronization, clear/reset control), and graceful fallback/empty states
+- [x] T015 [P] [US2] Write Vitest component tests in `frontend/__tests__/components/AllergenPreferencesForm.test.tsx` verifying all 14 EU FIC bilingual checkboxes render, initial preferences load via `preferenceService.getMyPreferences`, toggling allergens/dietary lifestyle/categories/`max_budget` submits `preferenceService.updateMyPreferences`, negative budget is blocked, and successful save invalidates `['recommendations']` and `['semantic-search']` React Query caches
+- [x] T016 [P] [US2] Write Vitest component tests in `frontend/__tests__/components/SmartDiscoveryAI.test.tsx` covering Top 3 Smart Recommendations Carousel (urgent `-70%` badge, distance, 20–30 word `ai_justification`, `OrderModal` rescue callback, guest CTA without firing `401`), Conversational Semantic Search Bar (prompt chip click, free-text query, loading state, parsed intent chips, map/list synchronization, clear/reset control), and graceful fallback/empty states
 
 ### Implementation for User Story 2
 
-- [ ] T017 [P] [US2] Create `AllergenPreferencesForm` (`'use client'`) using React Query (`useQuery` + `useMutation` + immediate cache invalidation) with all 14 EU FIC bilingual checkboxes (`frontend/src/lib/allergens.ts`), `DietaryPreference` radio/pill selector (`NONE`/`VEGAN`/`VEGETARIAN`), `FoodCategory` multi-select chips, `max_budget` (VND `>= 0`) input, and hard-SQL-filter safety explanation in `frontend/src/components/preferences/AllergenPreferencesForm.tsx`
-- [ ] T018 [US2] Create Server Component route `frontend/src/app/profile/preferences/page.tsx` exporting page metadata and rendering `<AuthGuard allowedRoles={['CONSUMER']}><AllergenPreferencesForm /></AuthGuard>`, and add `/profile/preferences` (`Khẩu vị & Dị ứng`) links for `CONSUMER` users in `frontend/src/components/ui/Navbar.tsx` and `frontend/src/components/ui/BottomNavigation.tsx`
-- [ ] T019 [P] [US2] Create `SmartRecommendationsCarousel` (`'use client'`) fetching `recommendationService.getPersonalized(lat, lng, limit=3)` via React Query for authenticated `CONSUMER` users, rendering Top 3 cards with `-70%` urgent final-rush badges, distance, remaining count, 20–30 word `ai_justification` callout (with subtle fallback indicator when `is_fallback` is true), loading skeletons, and 1-click rescue callback opening `OrderModal` in `frontend/src/components/recommendations/SmartRecommendationsCarousel.tsx`
-- [ ] T020 [P] [US2] Create `SemanticSearchBar` (`'use client'`) with Vietnamese natural-language input, quick prompt chips (*"Món nước nóng dưới 30k gần đây"*, *"Đồ chay không đậu phộng"*, *"Bánh ngọt giảm sâu dưới 25k"*), `recommendationService.searchSemantic` mutation, loading indicator, parsed intent filter chips, and clear/reset button in `frontend/src/components/search/SemanticSearchBar.tsx`
-- [ ] T021 [US2] Update `frontend/src/components/DishCard.tsx` to display transparent allergen/dietary cues (no mystery bags) and integrate `SmartRecommendationsCarousel` + `SemanticSearchBar` into `frontend/src/app/page.tsx` (removing duplicate inline header and legacy `"túi bất ngờ"` wording, synchronizing semantic search results with `DynamicRadarMap` and `OrderModal`)
+- [x] T017 [P] [US2] Create `AllergenPreferencesForm` (`'use client'`) using React Query (`useQuery` + `useMutation` + immediate cache invalidation) with all 14 EU FIC bilingual checkboxes (`frontend/src/lib/allergens.ts`), `DietaryPreference` radio/pill selector (`NONE`/`VEGAN`/`VEGETARIAN`), `FoodCategory` multi-select chips, `max_budget` (VND `>= 0`) input, and hard-SQL-filter safety explanation in `frontend/src/components/preferences/AllergenPreferencesForm.tsx`
+- [x] T018 [US2] Create Server Component route `frontend/src/app/profile/preferences/page.tsx` exporting page metadata and rendering `<AuthGuard allowedRoles={['CONSUMER']}><AllergenPreferencesForm /></AuthGuard>`, and add `/profile/preferences` (`Khẩu vị & Dị ứng`) links for `CONSUMER` users in `frontend/src/components/ui/Navbar.tsx` and `frontend/src/components/ui/BottomNavigation.tsx`
+- [x] T019 [P] [US2] Create `SmartRecommendationsCarousel` (`'use client'`) fetching `recommendationService.getPersonalized(lat, lng, limit=3)` via React Query for authenticated `CONSUMER` users, rendering Top 3 cards with `-70%` urgent final-rush badges, distance, remaining count, 20–30 word `ai_justification` callout (with subtle fallback indicator when `is_fallback` is true), loading skeletons, and 1-click rescue callback opening `OrderModal` in `frontend/src/components/recommendations/SmartRecommendationsCarousel.tsx`
+- [x] T020 [P] [US2] Create `SemanticSearchBar` (`'use client'`) with Vietnamese natural-language input, quick prompt chips (*"Món nước nóng dưới 30k gần đây"*, *"Đồ chay không đậu phộng"*, *"Bánh ngọt giảm sâu dưới 25k"*), `recommendationService.searchSemantic` mutation, loading indicator, parsed intent filter chips, and clear/reset button in `frontend/src/components/search/SemanticSearchBar.tsx`
+- [x] T021 [US2] Update `frontend/src/components/DishCard.tsx` to display transparent allergen/dietary cues (no mystery bags) and integrate `SmartRecommendationsCarousel` + `SemanticSearchBar` into `frontend/src/app/page.tsx` (removing duplicate inline header and legacy `"túi bất ngờ"` wording, synchronizing semantic search results with `DynamicRadarMap` and `OrderModal`)
 
 **Checkpoint**: User Story 2 (`EC5-05`) is independently complete and all Consumer AI Discovery & Allergen Preferences tests pass.
 
@@ -136,8 +136,8 @@ description: "Dependency-ordered TDD task list for Feature 007 — AI Frontend E
 
 **Purpose**: Accessibility, security hygiene, and cross-browser responsiveness audit across all new AI UI and container files.
 
-- [ ] T031 [P] Audit mobile responsiveness (`360px`–`1440px`) and keyboard/ARIA accessibility on `/store/dishes`, `/`, and `/profile/preferences` (verifying Red/Amber allergen badges include text + icon labels and zero console/hydration warnings)
-- [ ] T032 [P] Audit `backend/requirements.txt` (zero heavy ML training libraries), `frontend/src/` (zero secrets in `NEXT_PUBLIC_*`, zero raw `axios` bypassing `@/lib/api-client`), and `git status` (zero `.env` files staged, zero files `> 5 MB`)
+- [x] T031 [P] Audit mobile responsiveness (`360px`–`1440px`) and keyboard/ARIA accessibility on `/store/dishes`, `/`, and `/profile/preferences` (verifying Red/Amber allergen badges include text + icon labels and zero console/hydration warnings)
+- [x] T032 [P] Audit `backend/requirements.txt` (zero heavy ML training libraries), `frontend/src/` (zero secrets in `NEXT_PUBLIC_*`, zero raw `axios` bypassing `@/lib/api-client`), and `git status` (zero `.env` files staged, zero files `> 5 MB`)
 
 ---
 
@@ -154,10 +154,10 @@ description: "Dependency-ordered TDD task list for Feature 007 — AI Frontend E
 
 ### Frontend (`frontend/`)
 
-- [ ] T037 `npm run lint` — ESLint (`next/core-web-vitals`) passes with zero errors
-- [ ] T038 `npm run type-check` — TypeScript `tsc --noEmit` (`strict: true`) passes with zero errors
-- [ ] T039 `npm run test:coverage` — all Vitest component & hook tests pass with coverage report generated
-- [ ] T040 `npm run build` — Next.js 14 production build completes with exit code `0`
+- [x] T037 `npm run lint` — ESLint (`next/core-web-vitals`) passes with zero errors
+- [x] T038 `npm run type-check` — TypeScript `tsc --noEmit` (`strict: true`) passes with zero errors
+- [x] T039 `npm run test:coverage` — all Vitest component & hook tests pass with coverage report generated
+- [x] T040 `npm run build` — Next.js 14 production build completes with exit code `0`
 
 ### Containerization & Repository Hooks (repo root)
 

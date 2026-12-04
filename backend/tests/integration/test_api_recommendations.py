@@ -14,6 +14,12 @@ from app.models.store import KycStatus, Store
 from app.models.user import UserRole
 from app.repositories import preference_repo
 from app.repositories.store_repo import format_point_wkt
+from app.services import recommendation_service as recommendation_service_module
+
+
+@pytest.fixture(autouse=True)
+def _disable_unmocked_gemini(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(recommendation_service_module, "_configured_gemini_adapter", lambda: None)
 
 
 async def _seed_consumer_with_dishes(
@@ -120,7 +126,7 @@ async def test_put_and_get_preferences_normalizes_allergens(
     response = await client.put(
         "/api/v1/users/me/preferences",
         headers=consumer["headers"],
-        params={
+        json={
             "excluded_allergens": ["dau phong", "PEANUTS", "Hai san"],
             "dietary_preference": "VEGAN",
             "preferred_categories": ["RICE"],
@@ -128,14 +134,24 @@ async def test_put_and_get_preferences_normalizes_allergens(
     )
     assert response.status_code == 200, response.text
     body = response.json()
-    # Canonical EUAllergen keys, duplicates removed.
-    assert body["excluded_allergens"] == ["PEANUTS", "CRUSTACEANS"]
+    # Canonical EUAllergen keys, composite "Hai san" expanded, duplicates removed.
+    assert sorted(body["excluded_allergens"]) == [
+        "CRUSTACEANS",
+        "FISH",
+        "MOLLUSCS",
+        "PEANUTS",
+    ]
     assert body["dietary_preference"] == "VEGAN"
     assert body["preferred_categories"] == ["RICE"]
 
     get_resp = await client.get("/api/v1/users/me/preferences", headers=consumer["headers"])
     assert get_resp.status_code == 200
-    assert get_resp.json()["excluded_allergens"] == ["PEANUTS", "CRUSTACEANS"]
+    assert sorted(get_resp.json()["excluded_allergens"]) == [
+        "CRUSTACEANS",
+        "FISH",
+        "MOLLUSCS",
+        "PEANUTS",
+    ]
 
 
 # --------------------------------------------------------------------------- #
@@ -224,6 +240,17 @@ async def test_semantic_search_excludes_allergens(
     assert seeded["safe_name"] in names
     assert seeded["unsafe_name"] not in names
     assert "extracted_filters" in body
+    assert body["is_fallback"] is True
+    assert {"items", "total", "extracted_filters", "is_fallback"} <= set(body)
+    assert {
+        "id",
+        "store_id",
+        "name",
+        "current_price",
+        "score",
+        "breakdown",
+        "ai_justification",
+    } <= set(body["items"][0])
 
 
 @pytest.mark.asyncio

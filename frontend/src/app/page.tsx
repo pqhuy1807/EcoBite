@@ -4,9 +4,14 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { DishCard, RescueDishItem } from '@/components/DishCard';
 import { OrderModal } from '@/components/OrderModal';
 import { DynamicRadarMap } from '@/components/radar/DynamicRadarMap';
+import {
+    mapRecommendationToRescueDish,
+    SmartRecommendationsCarousel,
+} from '@/components/recommendations/SmartRecommendationsCarousel';
+import { SemanticSearchBar } from '@/components/search/SemanticSearchBar';
 import { useGeolocation } from '@/hooks/useGeolocation';
 import { discoveryService } from '@/services/discovery.service';
-import type { NearbyStore } from '@/types/api';
+import type { NearbyStore, SemanticSearchResponse, User } from '@/types/api';
 
 const DEFAULT_DISH_IMAGE =
     'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80';
@@ -58,7 +63,7 @@ const FALLBACK_DEMO_DISHES: RescueDishItem[] = [
         discountedPrice: 36000,
         discountPercent: 70,
         remainingQuantity: 3,
-        tagCaption: 'Ngọt ngào bất ngờ',
+        tagCaption: 'Bánh ngọt cuối ngày',
         countdownSeconds: 7805,
         imageUrl:
             'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=400&q=80',
@@ -124,6 +129,9 @@ function mapNearbyStoresToDishes(stores: NearbyStore[]): RescueDishItem[] {
                 category: dish.category as RescueDishItem['category'],
                 lat: store.latitude,
                 lng: store.longitude,
+                allergens: dish.allergens,
+                dietaryNotes: dish.dietary_notes,
+                isUrgentDeal: dish.is_rule_discount_active || discountPercent >= 70,
             });
         }
     }
@@ -135,12 +143,42 @@ export default function HomeRadarPage() {
     const { coords, refreshLocation } = useGeolocation();
     const [radiusKm, setRadiusKm] = useState<number>(5);
     const [category, setCategory] = useState<CategoryFilter>('ALL');
-    const [searchQuery, setSearchQuery] = useState('');
     const [dishes, setDishes] = useState<RescueDishItem[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [usingDemoData, setUsingDemoData] = useState<boolean>(false);
     const [selectedDish, setSelectedDish] = useState<RescueDishItem | null>(null);
     const [modalDish, setModalDish] = useState<RescueDishItem | null>(null);
+    const [isConsumer, setIsConsumer] = useState<boolean>(false);
+    const [semanticResult, setSemanticResult] = useState<{
+        query: string;
+        response: SemanticSearchResponse;
+    } | null>(null);
+
+    useEffect(() => {
+        const syncUserRole = () => {
+            try {
+                const raw = localStorage.getItem('user');
+                const parsed = raw ? (JSON.parse(raw) as User) : null;
+                setIsConsumer(parsed?.role === 'CONSUMER');
+            } catch {
+                setIsConsumer(false);
+            }
+        };
+        syncUserRole();
+        window.addEventListener('ecobite-auth-change', syncUserRole);
+        window.addEventListener('storage', syncUserRole);
+        return () => {
+            window.removeEventListener('ecobite-auth-change', syncUserRole);
+            window.removeEventListener('storage', syncUserRole);
+        };
+    }, []);
+
+    const handleSemanticResultsChange = useCallback(
+        (payload: { query: string; response: SemanticSearchResponse } | null) => {
+            setSemanticResult(payload);
+        },
+        []
+    );
 
     const fetchNearbyDishes = useCallback(async () => {
         setLoading(true);
@@ -171,40 +209,71 @@ export default function HomeRadarPage() {
         void fetchNearbyDishes();
     }, [fetchNearbyDishes]);
 
+    const semanticDishes = useMemo(() => {
+        if (!semanticResult) return null;
+        return semanticResult.response.results.map((rec) =>
+            mapRecommendationToRescueDish(
+                rec,
+                coords,
+                dishes.find((d) => d.id === rec.dish_id || d.id === rec.id)
+            )
+        );
+    }, [semanticResult, coords, dishes]);
+
     const filteredDishes = useMemo(() => {
-        const keyword = searchQuery.trim().toLowerCase();
-        return dishes.filter((item) => {
-            const matchCategory = category === 'ALL' || item.category === category;
-            const matchQuery =
-                !keyword ||
-                item.name.toLowerCase().includes(keyword) ||
-                item.storeName.toLowerCase().includes(keyword) ||
-                item.storeAddress.toLowerCase().includes(keyword);
-            return matchCategory && matchQuery;
+        const baseList = semanticDishes ?? dishes;
+        return baseList.filter(
+            (item) => category === 'ALL' || item.category === category
+        );
+    }, [semanticDishes, dishes, category]);
+
+    useEffect(() => {
+        setSelectedDish((prev) => {
+            if (prev && filteredDishes.some((item) => item.id === prev.id)) {
+                return prev;
+            }
+            return filteredDishes[0] ?? null;
         });
-    }, [dishes, category, searchQuery]);
+    }, [filteredDishes]);
 
     const handleOrderSuccess = (dishId: string, quantityBought: number) => {
         setDishes((prev) =>
             prev.map((d) =>
                 d.id === dishId
                     ? {
-                        ...d,
-                        remainingQuantity: Math.max(
-                            0,
-                            d.remainingQuantity - quantityBought
-                        ),
-                    }
+                          ...d,
+                          remainingQuantity: Math.max(
+                              0,
+                              d.remainingQuantity - quantityBought
+                          ),
+                      }
                     : d
             )
         );
     };
 
     return (
-        <div className="space-y-5">
-            {/* Thanh công cụ tìm kiếm, vị trí, bán kính và danh mục */}
-            <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="space-y-6">
+            {/* Top 3 Gợi ý AI cá nhân hóa */}
+            <SmartRecommendationsCarousel
+                lat={coords.lat}
+                lng={coords.lng}
+                radiusKm={radiusKm}
+                isConsumer={isConsumer}
+                availableDishes={dishes}
+                onRescueClick={(d) => setModalDish(d)}
+            />
+
+            {/* Thanh công cụ tìm kiếm ngữ nghĩa AI, vị trí, bán kính và danh mục */}
+            <section className="space-y-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+                <SemanticSearchBar
+                    lat={coords.lat}
+                    lng={coords.lng}
+                    radiusKm={radiusKm}
+                    onResultsChange={handleSemanticResultsChange}
+                />
+
+                <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-gray-100 pt-3">
                     <div className="flex flex-wrap items-center gap-2.5">
                         <button
                             type="button"
@@ -227,49 +296,16 @@ export default function HomeRadarPage() {
                                     key={km}
                                     type="button"
                                     onClick={() => setRadiusKm(km)}
-                                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${radiusKm === km
+                                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                                        radiusKm === km
                                             ? 'bg-emerald-600 text-white shadow-sm'
                                             : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                                        }`}
+                                    }`}
                                 >
                                     {km} km
                                 </button>
                             ))}
                         </div>
-                    </div>
-
-                    <div className="w-full md:max-w-sm">
-                        <input
-                            type="text"
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Tìm kiếm món ăn, tên quán, địa chỉ..."
-                            className="w-full rounded-full border border-gray-200 bg-gray-50 px-4 py-2 text-xs text-gray-800 outline-none focus:border-emerald-500 focus:bg-white"
-                        />
-                    </div>
-                </div>
-
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                        {[
-                            { id: 'ALL', label: 'Tất cả' },
-                            { id: 'RICE', label: 'Cơm' },
-                            { id: 'NOODLES', label: 'Mì & Bún' },
-                            { id: 'BAKERY', label: 'Bánh ngọt' },
-                            { id: 'VEGETARIAN', label: 'Đồ chay' },
-                        ].map((tab) => (
-                            <button
-                                key={tab.id}
-                                type="button"
-                                onClick={() => setCategory(tab.id as CategoryFilter)}
-                                className={`rounded-full border px-3 py-1 text-xs font-medium transition ${category === tab.id
-                                        ? 'border-emerald-600 bg-emerald-50 font-semibold text-emerald-800'
-                                        : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
-                                    }`}
-                            >
-                                {tab.label}
-                            </button>
-                        ))}
                     </div>
 
                     <button
@@ -282,8 +318,39 @@ export default function HomeRadarPage() {
                     </button>
                 </div>
 
-                {usingDemoData && (
-                    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-800">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        {[
+                            { id: 'ALL', label: 'Tất cả' },
+                            { id: 'RICE', label: 'Cơm' },
+                            { id: 'NOODLES', label: 'Mì & Bún' },
+                            { id: 'BAKERY', label: 'Bánh ngọt' },
+                            { id: 'VEGETARIAN', label: 'Đồ chay' },
+                        ].map((tab) => (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setCategory(tab.id as CategoryFilter)}
+                                className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                                    category === tab.id
+                                        ? 'border-emerald-600 bg-emerald-50 font-semibold text-emerald-800'
+                                        : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                                }`}
+                            >
+                                {tab.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    {semanticResult && (
+                        <span className="text-xs font-semibold text-emerald-700">
+                            Đang hiển thị kết quả AI cho “{semanticResult.query}”
+                        </span>
+                    )}
+                </div>
+
+                {usingDemoData && !semanticResult && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-800">
                         Không kết nối được API máy chủ cục bộ — đang hiển thị dữ liệu mẫu minh họa.
                     </div>
                 )}
@@ -295,11 +362,10 @@ export default function HomeRadarPage() {
                     <div>
                         <div className="mb-4 flex items-end justify-between">
                             <div>
-                                <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
-                                    ĂN NGON. SỐNG XANH.
-                                </p>
                                 <h1 className="text-2xl font-extrabold text-gray-900">
-                                    Món ngon đang chờ bạn
+                                    {semanticResult
+                                        ? 'Kết quả tìm kiếm AI'
+                                        : 'Món ngon đang chờ bạn'}
                                 </h1>
                                 <p className="text-xs text-gray-500">
                                     {filteredDishes.length} suất giải cứu trong bán kính {radiusKm}{' '}
@@ -308,7 +374,7 @@ export default function HomeRadarPage() {
                             </div>
                         </div>
 
-                        {loading ? (
+                        {loading && !semanticResult ? (
                             <div className="space-y-3.5">
                                 {[1, 2, 3].map((skeleton) => (
                                     <div
@@ -320,7 +386,7 @@ export default function HomeRadarPage() {
                         ) : filteredDishes.length === 0 ? (
                             <div className="rounded-2xl border border-gray-100 bg-white p-8 text-center shadow-sm">
                                 <p className="text-sm font-bold text-gray-800">
-                                    Không tìm thấy món ăn nào trong bán kính {radiusKm} km
+                                    Không tìm thấy món ăn phù hợp trong bán kính {radiusKm} km
                                 </p>
                                 <p className="mt-1 text-xs text-gray-500">
                                     Hãy thử mở rộng phạm vi tìm kiếm hoặc chọn danh mục khác.
@@ -330,7 +396,6 @@ export default function HomeRadarPage() {
                                     onClick={() => {
                                         setRadiusKm(10);
                                         setCategory('ALL');
-                                        setSearchQuery('');
                                     }}
                                     className="mt-4 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
                                 >

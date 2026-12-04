@@ -5,13 +5,17 @@ import Link from 'next/link';
 import {
     AlertTriangle,
     Clock,
+    Edit3,
     Flame,
     Minus,
     PackagePlus,
     Plus,
+    Sparkles,
     Store,
 } from 'lucide-react';
 import { AuthGuard } from '@/components/auth/AuthGuard';
+import { QuickPostDraftEditor } from '@/components/quick-post/QuickPostDraftEditor';
+import { VoiceQuickPostPanel } from '@/components/quick-post/VoiceQuickPostPanel';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -23,6 +27,7 @@ import { menuService } from '@/services/menu.service';
 import { storeService } from '@/services/store.service';
 import type {
     MenuItemResponse,
+    QuickPostExtractionResponse,
     StoreDetailResponse,
     SurplusDishResponse,
 } from '@/types/api';
@@ -37,6 +42,10 @@ export default function StoreSurplusDishesPage() {
     const [loading, setLoading] = useState(true);
     const [publishing, setPublishing] = useState(false);
     const [updatingDishId, setUpdatingDishId] = useState<string | null>(null);
+    const [publishMode, setPublishMode] = useState<'ai' | 'manual'>('ai');
+    const [aiExtraction, setAiExtraction] =
+        useState<QuickPostExtractionResponse | null>(null);
+    const [aiFallbackNotice, setAiFallbackNotice] = useState<string | null>(null);
     const [toast, setToast] = useState<{
         message: string;
         type: 'success' | 'error' | 'info';
@@ -183,6 +192,40 @@ export default function StoreSurplusDishesPage() {
         }
     };
 
+    const handleAiFallbackToManual = (preservedText: string) => {
+        setPublishMode('manual');
+        if (preservedText) {
+            setDietaryNotesText((prev) => prev || preservedText);
+            setAiFallbackNotice(
+                `Ghi chú từ AI Quick-Post đã được giữ lại: "${preservedText}". Bạn có thể hoàn tất thủ công bên dưới.`
+            );
+        } else {
+            setAiFallbackNotice(null);
+        }
+    };
+
+    const handleBatchPublished = async (result: {
+        created_count: number;
+        dishes: SurplusDishResponse[];
+    }) => {
+        setAiExtraction(null);
+        if (store) {
+            try {
+                const refreshed = await dishService.getActiveStoreDishes(store.id);
+                setActiveDishes(refreshed);
+            } catch {
+                if (result.dishes.length > 0) {
+                    setActiveDishes((prev) => [...result.dishes, ...prev]);
+                }
+            }
+        }
+        const total = result.created_count || result.dishes.length;
+        setToast({
+            message: `Đã đăng hàng loạt ${total} lô món dư lên Radar giải cứu!`,
+            type: 'success',
+        });
+    };
+
     return (
         <AuthGuard allowedRoles={PARTNER_ROLES}>
             <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
@@ -238,25 +281,91 @@ export default function StoreSurplusDishesPage() {
                             </div>
                         </div>
                     </Card>
+                ) : menuItems.length === 0 ? (
+                    <Card className="border-dashed p-8 text-center">
+                        <p className="text-sm font-medium text-gray-700">
+                            Thực đơn gốc của quán đang trống. Vui lòng tạo món gốc trước khi đăng bán món dư (bằng AI hoặc thủ công).
+                        </p>
+                        <Link href="/store/menu" className="mt-4 inline-block">
+                            <Button size="sm">Tạo món trong Thực đơn gốc trước</Button>
+                        </Link>
+                    </Card>
                 ) : (
-                    <div className="grid gap-8 lg:grid-cols-12">
-                        {/* Form Đăng Món Dư */}
-                        <Card className="h-fit p-6 lg:col-span-5">
-                            <h2 className="mb-4 text-base font-bold text-gray-900">
-                                Đăng lô món dư mới
-                            </h2>
+                    <div className="space-y-8">
+                        {/* Thanh chuyển chế độ AI Quick-Post vs Nhập thủ công */}
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div
+                                role="tablist"
+                                aria-label="Phương thức mở bán món dư"
+                                className="inline-flex rounded-xl border border-gray-200 bg-white p-1 shadow-sm"
+                            >
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={publishMode === 'ai'}
+                                    onClick={() => setPublishMode('ai')}
+                                    className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+                                        publishMode === 'ai'
+                                            ? 'bg-emerald-600 text-white shadow-sm'
+                                            : 'text-gray-600 hover:bg-gray-50'
+                                    }`}
+                                >
+                                    <Sparkles className="h-3.5 w-3.5" />
+                                    Đăng nhanh AI (Giọng nói / Chữ)
+                                </button>
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={publishMode === 'manual'}
+                                    onClick={() => setPublishMode('manual')}
+                                    className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+                                        publishMode === 'manual'
+                                            ? 'bg-emerald-600 text-white shadow-sm'
+                                            : 'text-gray-600 hover:bg-gray-50'
+                                    }`}
+                                >
+                                    <Edit3 className="h-3.5 w-3.5" />
+                                    Nhập thủ công
+                                </button>
+                            </div>
+                        </div>
 
-                            {menuItems.length === 0 ? (
-                                <div className="rounded-lg border border-dashed border-gray-300 p-5 text-center">
-                                    <p className="text-sm text-gray-700">
-                                        Thực đơn gốc của quán đang trống.
-                                    </p>
-                                    <Link href="/store/menu" className="mt-3 inline-block">
-                                        <Button size="sm">Tạo món trong Thực đơn gốc trước</Button>
-                                    </Link>
-                                </div>
-                            ) : (
-                                <form onSubmit={handlePublishSubmit} className="space-y-4">
+                        {publishMode === 'ai' && (
+                            <div className="space-y-4">
+                                {aiExtraction ? (
+                                    <QuickPostDraftEditor
+                                        extraction={aiExtraction}
+                                        menuItems={menuItems}
+                                        onPublished={(res) => void handleBatchPublished(res)}
+                                        onCancel={() => setAiExtraction(null)}
+                                    />
+                                ) : (
+                                    <VoiceQuickPostPanel
+                                        onExtracted={(result) => {
+                                            setAiFallbackNotice(null);
+                                            setAiExtraction(result);
+                                        }}
+                                        onFallbackToManual={handleAiFallbackToManual}
+                                    />
+                                )}
+                            </div>
+                        )}
+
+                        <div className="grid gap-8 lg:grid-cols-12">
+                            {/* Form Đăng Món Dư Thủ Công */}
+                            {publishMode === 'manual' && (
+                                <Card className="h-fit p-6 lg:col-span-5">
+                                    <h2 className="mb-4 text-base font-bold text-gray-900">
+                                        Đăng lô món dư thủ công
+                                    </h2>
+
+                                    {aiFallbackNotice && (
+                                        <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800">
+                                            {aiFallbackNotice}
+                                        </div>
+                                    )}
+
+                                    <form onSubmit={handlePublishSubmit} className="space-y-4">
                                     <div>
                                         <label className="mb-1 block text-xs font-semibold text-gray-700">
                                             Chọn món từ thực đơn gốc *
@@ -372,11 +481,15 @@ export default function StoreSurplusDishesPage() {
                                         Phát lên Radar Giải Cứu
                                     </Button>
                                 </form>
-                            )}
                         </Card>
+                            )}
 
                         {/* Danh sách Món Dư Đang Mở Bán */}
-                        <div className="space-y-4 lg:col-span-7">
+                        <div
+                            className={`space-y-4 ${
+                                publishMode === 'manual' ? 'lg:col-span-7' : 'lg:col-span-12'
+                            }`}
+                        >
                             <h2 className="text-base font-bold text-gray-900">
                                 Món dư đang hiển thị trên Radar ({activeDishes.length})
                             </h2>
@@ -490,6 +603,7 @@ export default function StoreSurplusDishesPage() {
                                     })}
                                 </div>
                             )}
+                        </div>
                         </div>
                     </div>
                 )}

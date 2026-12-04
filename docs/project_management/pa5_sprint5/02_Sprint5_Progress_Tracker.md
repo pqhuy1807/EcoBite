@@ -1,6 +1,6 @@
 # 📊 Theo dõi Tiến độ & Scrum Log — Sprint 5 (PA5)
 
-> **Trạng thái hiện tại (`16/11/2026`)**: `PLANNED` *(Mở nhánh `feat/ai-*` khởi động sớm từ `23/11` sau khi Backend Core PA4 hoàn tất)*.
+> **Trạng thái hiện tại (`04/12/2026`)**: `IN PROGRESS` *(Tuần 7 đang triển khai theo `05_Week7_Detailed_Action_Plan.md`; đã đóng sổ PA4 tag `v0.3.0-pa4` và đồng bộ `dev` → `main` tại `75790e2`)*.
 
 ---
 
@@ -8,17 +8,20 @@
 
 | Hạng mục | Mô tả | Người phụ trách | Trạng thái | Ghi chú |
 | :--- | :--- | :--- | :---: | :--- |
-| **AI-1 Backend** | `quick_post_service.py` + `POST /ml/parse-dish-nlp` | Phùng Quốc Huy | `PLANNED` | Đã có `app/schemas/nlp.py` & `test_nlp_schemas.py` |
-| **AI-2 SQL Filter & Preferences** | `/users/me/preferences` + SQL Allergen Hard Filter | Đặng Trọng Phúc | `PLANNED` | Đã có `schemas/user_preference.py` |
-| **AI-2 Scoring & Search** | Heuristic Scoring + Gemini Justification + Semantic Search | Phùng Quốc Huy | `PLANNED` | Phụ thuộc `EC5-02` |
-| **AI Frontend UI** | Voice Recorder Draft Cards + Smart Recs + Preferences UI | Võ Ngọc Thịnh | `PLANNED` | Triển khai sau khi xong FE PA4 |
-| **AI Safety & Coverage QA** | Test 100% Allergen Hard Filter + Coverage `>= 80%` + UAT | Đàng Thế Tony | `PLANNED` | Guardrail #7 & DoD `05_Agile_Roadmap` |
+| **AI-1 Backend & Eval** | `quick_post_service.py` + `POST /ml/parse-dish-nlp` + `eval_ai1_quick_post.py` + `research_ai1_quick_post_eval.md` | Phùng Quốc Huy | `DONE` | Đã merge `bdf068e` (`5a993b0`) |
+| **AI-2 SQL Filter, Preferences & Eval** | `core/allergens.py` + `/users/me/preferences` + SQL `WHERE NOT EXISTS` Hard Filter + `eval_ai2_recommendation.py` + `research_ai2_recommendation_eval.md` | Đặng Trọng Phúc | `DONE` | Đã merge (`70eaaf5`..`3aa143b`) |
+| **AI-2 Scoring & Search (Gemini Live)** | Heuristic Scoring + Gemini 2.5 Flash Async Justification + Semantic Search Regex Fallback | Đặng Trọng Phúc | `IN PROGRESS` | Baseline đã có; Phúc chủ trì trọn gói AI-2 (`EC5-02` + `EC5-03`) |
+| **AI Frontend Suite** | Voice Recorder Draft Cards + Smart Recs + Semantic Search + `/profile/preferences` + Vitest | Võ Ngọc Thịnh | `DONE` | Đã merge (`b24d924`) |
+| **Docker 4-service Packaging** | `frontend/Dockerfile`, `frontend/.dockerignore`, `docker-compose.yml` 4 services & `.env.example` | Phùng Quốc Huy | `DONE` | Đã merge (`914a2bf`, `307082f`, `75790e2`) |
+| **AI Safety & Coverage QA** | `03_PA5_AI_Test_Plan.md` + `test_allergen_invariant.py` + Coverage `>= 80%` + UAT | Đàng Thế Tony | `IN PROGRESS` | Guardrail #7 & DoD `05_Agile_Roadmap` |
 | **Go-Live & PA5 Report** | `docs/PA5.md`, `PA5.pdf`, Release `1.0`, Video Demo | Cả nhóm (Huy PM) | `PLANNED` | Internal Deadline `11/12/2026` |
 
 ---
 
 ## 2. Nhật ký Họp & Blocker Sprint 5
 
-- **Sprint 5 Planning**: Dự kiến tối Chủ Nhật `29/11/2026` (20:30, Google Meet) — rà soát kết quả khởi động sớm `EC5-01` & `EC5-02` từ Tuần 6.
+- **Sprint 5 Planning**: Đã chốt kế hoạch Tuần 7 tại `05_Week7_Detailed_Action_Plan.md` (`02/12/2026`).
+- **Đóng sổ PA4 & Đồng bộ `main` (`04/12/2026`)**: Đã gắn tag `v0.3.0-pa4` tại commit PA4 cuối (`4203774`) và merge `dev` (`75790e2`) vào `main`.
+- **Họp Chốt Tuần 7 (AI Feature Freeze)**: Dự kiến **20:30 Chủ Nhật `06/12/2026`** (Google Meet).
 - **Mốc Internal Deadline**: `23:59 Thứ Sáu, 11/12/2026`.
 - **Mốc Nộp PA5 Chính thức**: `12/12/2026`.

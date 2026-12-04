@@ -1,9 +1,17 @@
 """Allergen Hard Filter service (AGENTS.md Guardrail #7).
 
-Provides a deterministic, case-insensitive, accent-insensitive hard filter that
-removes any dish whose allergens intersect the user's ``excluded_allergens``
-profile.  This runs at the *database/rule layer* — never delegated to Gemini or
-any fuzzy AI match — so allergen exclusion is a hard safety invariant.
+.. deprecated::
+    Layer 1 allergen filtering has moved to SQL ``WHERE NOT EXISTS`` clauses in
+    ``backend/app/repositories/recommendation_repo.py`` (function
+    ``fetch_safe_candidates`` / ``list_candidate_dishes``), checking BOTH
+    ``dishes.allergens`` and ``menu_items.base_allergens`` at the data layer.
+    This module is kept only for backward compatibility; existing unit tests
+    (``tests/unit/test_allergen_filter_service.py``) continue to pass.
+
+    Per Guardrail #7, new code must NOT call this service for allergen
+    filtering — use the SQL-level hard filter in ``recommendation_repo.py``
+    instead so that 0 % of dishes containing an excluded allergen can leak
+    into the recommendation engine.
 """
 
 from __future__ import annotations

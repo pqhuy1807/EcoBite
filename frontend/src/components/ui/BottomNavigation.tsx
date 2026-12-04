@@ -4,7 +4,15 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Compass, QrCode, ShoppingBag, Store, User as UserIcon } from 'lucide-react';
+import {
+    Award,
+    Compass,
+    QrCode,
+    ShoppingBag,
+    SlidersHorizontal,
+    Store,
+    User as UserIcon,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { User } from '@/types/api';
 
@@ -40,15 +48,30 @@ export function BottomNavigation() {
                   { href: '/store/verify-qr', label: 'Quét QR', icon: QrCode },
                   { href: '/store/onboard', label: 'Đối tác KYC', icon: Store },
               ]
-            : [
-                  { href: '/', label: 'Khám phá', icon: Compass },
-                  { href: '/orders', label: 'Đơn của tôi', icon: ShoppingBag },
-                  { href: '/login', label: user ? user.full_name.split(' ').slice(-1)[0] : 'Tài khoản', icon: UserIcon },
-              ];
+            : user?.role === 'CONSUMER'
+              ? [
+                    { href: '/', label: 'Khám phá', icon: Compass },
+                    { href: '/orders', label: 'Đơn của tôi', icon: ShoppingBag },
+                    {
+                        href: '/profile/preferences',
+                        label: 'Khẩu vị & Dị ứng',
+                        icon: SlidersHorizontal,
+                    },
+                    { href: '/green-points', label: 'Điểm Xanh', icon: Award },
+                ]
+              : [
+                    { href: '/', label: 'Khám phá', icon: Compass },
+                    { href: '/orders', label: 'Đơn của tôi', icon: ShoppingBag },
+                    {
+                        href: '/login',
+                        label: user ? user.full_name.split(' ').slice(-1)[0] : 'Tài khoản',
+                        icon: UserIcon,
+                    },
+                ];
 
     return (
         <nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-gray-200 bg-white md:hidden">
-            <div className="mx-auto flex h-16 max-w-md items-center justify-around px-2">
+            <div className="mx-auto flex h-16 max-w-md items-center justify-around px-1">
                 {navItems.map((item) => {
                     const Icon = item.icon;
                     const isActive = pathname === item.href;
@@ -57,14 +80,14 @@ export function BottomNavigation() {
                             key={item.href}
                             href={item.href}
                             className={cn(
-                                'flex flex-col items-center justify-center gap-1 px-3 py-1 text-xs font-medium transition-colors',
+                                'flex flex-col items-center justify-center gap-1 px-1.5 py-1 text-[11px] font-medium transition-colors',
                                 isActive
                                     ? 'text-emerald-600'
                                     : 'text-gray-500 hover:text-gray-900'
                             )}
                         >
                             <Icon className="h-5 w-5" />
-                            <span className="max-w-[80px] truncate">{item.label}</span>
+                            <span className="max-w-[78px] truncate">{item.label}</span>
                         </Link>
                     );
                 })}

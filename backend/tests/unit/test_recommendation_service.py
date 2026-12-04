@@ -1,10 +1,14 @@
 """Unit tests for RecommendationService (AI Feature 2 baseline)."""
 
+import asyncio
 from datetime import time
 from decimal import Decimal
+from types import SimpleNamespace
 from typing import Any
+from uuid import uuid4
 
 import pytest
+from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.dish import Dish, DishStatus
@@ -12,7 +16,14 @@ from app.models.menu_item import DietaryType, ItemCategory
 from app.models.store import KycStatus, Store
 from app.models.user import DietaryPreference, User, UserPreference, UserRole
 from app.repositories import preference_repo
-from app.services.recommendation_service import RecommendationService
+from app.schemas.recommendation import SemanticSearchFilter
+from app.services import recommendation_service as recommendation_service_module
+from app.services.recommendation_service import (
+    GoogleGenAIRecommendationAdapter,
+    RecommendationService,
+    _DishJustification,
+    _JustificationBatch,
+)
 
 
 class _FakeGeminiResponse:
@@ -34,11 +45,38 @@ class _FakeGeminiClient:
     ) -> None:
         self._parsed = parsed
         self._exc = exc
+        self.calls = 0
+        self.last_model: str | None = None
 
     async def generate_content(self, *, model: str, contents: str, config: Any) -> Any:  # noqa: ANN401
+        self.calls += 1
+        self.last_model = model
         if self._exc is not None:
             raise self._exc
         return _FakeGeminiResponse(self._parsed)
+
+
+class _FakeRedis:
+    """Minimal async Redis stand-in for recommendation cache tests."""
+
+    def __init__(self) -> None:
+        self.values: dict[str, str] = {}
+        self.set_calls = 0
+        self.ttls: list[int] = []
+
+    async def get(self, key: str) -> str | None:
+        return self.values.get(key)
+
+    async def set(self, key: str, value: str, *, ex: int) -> bool:
+        self.set_calls += 1
+        self.ttls.append(ex)
+        self.values[key] = value
+        return True
+
+
+@pytest.fixture(autouse=True)
+def _disable_unmocked_gemini(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(recommendation_service_module, "_configured_gemini_adapter", lambda: None)
 
 
 # --------------------------------------------------------------------------- #
@@ -240,6 +278,7 @@ async def test_get_personalized_gemini_invalid_schema_fallback(db_session: Async
     user = await _create_user(db_session, email="schema-test@ecobite.vn")
     store = await _create_store(db_session, owner=user, lat=10.77, lng=106.70)
     await _set_preference(db_session, user=user)
+
     await _create_dish(db_session, store=store, name="Com schema")
 
     # Return a valid-shaped but wrong-type parsed object.
@@ -263,6 +302,292 @@ async def test_normalize_excluded_allergens_canonical_keys() -> None:
     assert normalize_excluded_allergens(["Dau phong", "PEANUTS", "Peanuts (Dau phong)"]) == [
         "PEANUTS"
     ]
-    assert normalize_excluded_allergens(["Hai san", "CRUSTACEANS"]) == ["CRUSTACEANS"]
+    assert normalize_excluded_allergens(["Hai san", "CRUSTACEANS"]) == [
+        "CRUSTACEANS",
+        "MOLLUSCS",
+        "FISH",
+    ]
     assert normalize_excluded_allergens([]) == []
     assert normalize_excluded_allergens(["Unknown allergen"]) == []
+
+
+@pytest.mark.asyncio
+async def test_personalized_gemini_success_and_redis_cache_hit(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = await _create_user(db_session, email="gemini-cache@ecobite.vn")
+    store = await _create_store(db_session, owner=user, lat=10.77, lng=106.70)
+    dish = await _create_dish(db_session, store=store, name="Pho ga")
+    redis = _FakeRedis()
+    monkeypatch.setattr(recommendation_service_module, "get_redis", lambda: redis, raising=False)
+    response = _JustificationBatch(
+        justifications=[
+            _DishJustification(dish_id=str(dish.id), justification="Toi nay pho ga dang giam gia.")
+        ]
+    )
+    gemini = _FakeGeminiClient(parsed=response)
+
+    first = await RecommendationService(db_session, gemini_client=gemini).get_personalized(
+        user_id=str(user.id), lat=10.77, lng=106.70, radius_km=3.0
+    )
+    second = await RecommendationService(db_session, gemini_client=gemini).get_personalized(
+        user_id=str(user.id), lat=10.77, lng=106.70, radius_km=3.0
+    )
+
+    assert first["items"][0]["ai_justification"] == "Toi nay pho ga dang giam gia."
+    assert second["items"][0]["ai_justification"] == first["items"][0]["ai_justification"]
+    assert redis.set_calls == 1
+    assert redis.ttls == [300]
+    assert gemini.calls == 1
+    assert gemini.last_model == recommendation_service_module.settings.GEMINI_MODEL
+
+
+@pytest.mark.asyncio
+async def test_personalized_gemini_timeout_uses_fallback(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = await _create_user(db_session, email="gemini-timeout@ecobite.vn")
+    store = await _create_store(db_session, owner=user, lat=10.77, lng=106.70)
+    await _create_dish(db_session, store=store, name="Pho timeout")
+    timed_out = False
+    monkeypatch.setattr(
+        recommendation_service_module.settings, "GEMINI_RECOMMENDATION_TIMEOUT_SECONDS", 0.001
+    )
+
+    class _SlowGeminiClient:
+        async def generate_content(self, *, model: str, contents: str, config: Any) -> Any:
+            nonlocal timed_out
+            await asyncio.sleep(0.02)
+            timed_out = True
+
+    result = await RecommendationService(
+        db_session, gemini_client=_SlowGeminiClient()
+    ).get_personalized(user_id=str(user.id), lat=10.77, lng=106.70)
+
+    assert timed_out is False
+    assert "Pho timeout" in result["items"][0]["ai_justification"]
+
+
+@pytest.mark.asyncio
+async def test_personalized_cache_errors_do_not_fail_gemini_response(
+    db_session: AsyncSession,
+) -> None:
+    user = await _create_user(db_session, email="gemini-cache-error@ecobite.vn")
+    store = await _create_store(db_session, owner=user, lat=10.77, lng=106.70)
+    dish = await _create_dish(db_session, store=store, name="Pho cache error")
+
+    class _UnavailableRedis:
+        async def get(self, key: str) -> None:
+            raise RedisError("cache unavailable")
+
+        async def set(self, key: str, value: str, *, ex: int) -> None:
+            raise RedisError("cache unavailable")
+
+    gemini = _FakeGeminiClient(
+        parsed=_JustificationBatch(
+            justifications=[
+                _DishJustification(
+                    dish_id=str(dish.id),
+                    justification="Pho cache error is a locally available choice.",
+                )
+            ]
+        )
+    )
+    result = await RecommendationService(
+        db_session,
+        gemini_client=gemini,
+        redis_client=_UnavailableRedis(),
+    ).get_personalized(user_id=str(user.id), lat=10.77, lng=106.70)
+
+    assert (
+        result["items"][0]["ai_justification"] == "Pho cache error is a locally available choice."
+    )
+    assert gemini.calls == 1
+
+
+@pytest.mark.asyncio
+async def test_semantic_search_uses_gemini_structured_filters(db_session: AsyncSession) -> None:
+    user = await _create_user(db_session, email="semantic-live@ecobite.vn")
+    store = await _create_store(db_session, owner=user, lat=10.77, lng=106.70)
+    await _create_dish(
+        db_session,
+        store=store,
+        name="Pho ga",
+        category=ItemCategory.NOODLES,
+        rescue_price=Decimal("25000"),
+    )
+    service = RecommendationService(
+        db_session,
+        gemini_client=_FakeGeminiClient(
+            parsed=SemanticSearchFilter(
+                max_price=Decimal("30000"),
+                categories=[ItemCategory.NOODLES],
+                keywords=["pho"],
+            )
+        ),
+    )
+
+    result = await service.search_semantic(
+        user_id=str(user.id),
+        query="Tìm món nước nóng dưới 30k",
+        lat=10.77,
+        lng=106.70,
+        radius_km=3.0,
+    )
+
+    assert result["is_fallback"] is False
+    assert result["total"] == 1
+    assert result["items"][0]["name"] == "Pho ga"
+    assert result["extracted_filters"].max_price == Decimal("30000")
+
+
+@pytest.mark.parametrize("failure", ["provider", "timeout"])
+@pytest.mark.asyncio
+async def test_semantic_search_provider_failure_uses_regex_fallback(
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: str,
+) -> None:
+    if failure == "provider":
+        client = _FakeGeminiClient(exc=RuntimeError("provider unavailable"))
+    else:
+        monkeypatch.setattr(
+            recommendation_service_module.settings,
+            "GEMINI_RECOMMENDATION_TIMEOUT_SECONDS",
+            0.001,
+        )
+
+        class _SlowGeminiClient:
+            async def generate_content(self, *, model: str, contents: str, config: Any) -> Any:
+                await asyncio.sleep(0.02)
+
+        client = _SlowGeminiClient()
+
+    result = await RecommendationService(db_session, gemini_client=client).search_semantic(
+        user_id=None,
+        query="Tìm phở dưới 30k",
+        lat=10.77,
+        lng=106.70,
+        radius_km=3.0,
+    )
+
+    assert result["is_fallback"] is True
+    assert result["extracted_filters"].max_price == Decimal("30000")
+
+
+@pytest.mark.asyncio
+async def test_semantic_search_regex_fallback_extracts_vietnamese_filters(
+    db_session: AsyncSession,
+) -> None:
+    user = await _create_user(db_session, email="semantic-fallback@ecobite.vn")
+    store = await _create_store(db_session, owner=user, lat=10.77, lng=106.70)
+    await _create_dish(
+        db_session,
+        store=store,
+        name="Pho chay",
+        category=ItemCategory.NOODLES,
+        rescue_price=Decimal("25000"),
+        dietary_type=DietaryType.VEGAN,
+    )
+
+    result = await RecommendationService(db_session).search_semantic(
+        user_id=str(user.id),
+        query="Tìm món nước nóng chay dưới 30k không hải sản",
+        lat=10.77,
+        lng=106.70,
+        radius_km=3.0,
+    )
+
+    filters = result["extracted_filters"]
+    assert result["is_fallback"] is True
+    assert filters.max_price == Decimal("30000")
+    assert ItemCategory.NOODLES in filters.categories
+    assert filters.dietary == DietaryPreference.VEGETARIAN
+    assert "pho" in filters.keywords
+    assert set(filters.excluded_allergens) == {"CRUSTACEANS", "MOLLUSCS", "FISH"}
+    assert result["total"] == 1
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("món dưới 30k", Decimal("30000")),
+        ("tầm 25 cành", Decimal("25000")),
+        ("dưới 40 nghìn", Decimal("40000")),
+        ("35.000đ", Decimal("35000")),
+    ],
+)
+def test_vietnamese_regex_budget_formats(query: str, expected: Decimal) -> None:
+    from app.services.recommendation_service import _fallback_semantic_filters
+
+    assert _fallback_semantic_filters(query).max_price == expected
+
+
+@pytest.mark.asyncio
+async def test_google_genai_adapter_uses_async_sdk(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import google.genai
+
+    class _Models:
+        async def generate_content(self, *, model: str, contents: str, config: Any) -> Any:
+            self.model = model
+            self.contents = contents
+            self.config = config
+            self.call_count = getattr(self, "call_count", 0) + 1
+            return _FakeGeminiResponse(parsed=None)
+
+    class _Aio:
+        def __init__(self) -> None:
+            self.models = _Models()
+
+    class _Client:
+        def __init__(self, *, api_key: str) -> None:
+            self.api_key = api_key
+            self.aio = _Aio()
+
+    monkeypatch.setattr(google.genai, "Client", _Client)
+    adapter = GoogleGenAIRecommendationAdapter("test-key")
+    await adapter.generate_content(
+        model="gemini-2.5-flash",
+        contents="test",
+        config={"response_mime_type": "application/json"},
+    )
+
+    assert adapter._client.api_key == "test-key"
+    assert adapter._client.aio.models.model == "gemini-2.5-flash"
+    assert adapter._client.aio.models.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_missing_or_placeholder_gemini_key_uses_fallback_without_redis(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(recommendation_service_module.settings, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(
+        recommendation_service_module.settings,
+        "GEMINI_TEST_API",
+        "your_gemini_api_key_placeholder",
+    )
+    monkeypatch.setattr(recommendation_service_module.settings, "GEMINI_DEMO_API", "")
+    monkeypatch.setattr(
+        recommendation_service_module, "get_redis", lambda: pytest.fail("Redis should be skipped")
+    )
+    service = RecommendationService(db_session)
+    assert service.gemini_client is None
+    result = await service._generate_justifications(
+        user_pref=None,
+        candidates=[
+            (
+                SimpleNamespace(
+                    id=uuid4(),
+                    name="Pho fallback",
+                    category=ItemCategory.NOODLES,
+                    remaining_quantity=1,
+                ),
+                None,
+                0.5,
+            )
+        ],
+    )
+    assert "Pho fallback" in next(iter(result.values()))
