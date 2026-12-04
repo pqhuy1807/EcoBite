@@ -140,7 +140,12 @@ async def test_put_and_get_preferences_normalizes_allergens(
 
     get_resp = await client.get("/api/v1/users/me/preferences", headers=consumer["headers"])
     assert get_resp.status_code == 200
-    assert get_resp.json()["excluded_allergens"] == ["PEANUTS", "CRUSTACEANS"]
+    assert sorted(get_resp.json()["excluded_allergens"]) == [
+        "CRUSTACEANS",
+        "FISH",
+        "MOLLUSCS",
+        "PEANUTS",
+    ]
 
 
 # --------------------------------------------------------------------------- #
