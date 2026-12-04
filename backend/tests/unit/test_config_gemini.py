@@ -6,10 +6,12 @@ from pydantic import ValidationError
 from app.core.config import Settings
 
 GEMINI_ENV_VARS = (
+    "GEMINI_API_KEY",
     "GEMINI_DEMO_API",
     "GEMINI_TEST_API",
     "GEMINI_MODEL",
     "GEMINI_TIMEOUT_SECONDS",
+    "GEMINI_RECOMMENDATION_TIMEOUT_SECONDS",
     "GEMINI_USE_DEMO_KEY",
 )
 
@@ -36,7 +38,16 @@ class TestGeminiSettings:
         assert cfg.GEMINI_USE_DEMO_KEY is False
         assert cfg.GEMINI_MODEL == "gemini-2.5-flash"
         assert cfg.GEMINI_TIMEOUT_SECONDS == 15
+        assert cfg.GEMINI_RECOMMENDATION_TIMEOUT_SECONDS == 2.0
         assert cfg.gemini_key == "free-test-key"
+
+    def test_primary_key_has_priority(self) -> None:
+        cfg = _make_settings(
+            GEMINI_API_KEY="primary-key",
+            GEMINI_TEST_API="free-test-key",
+        )
+
+        assert cfg.gemini_key == "primary-key"
 
     def test_uses_demo_key_only_when_flag_enabled(self) -> None:
         cfg = _make_settings(
@@ -68,6 +79,16 @@ class TestGeminiSettings:
         with pytest.raises(ValueError, match="Gemini API key"):
             _ = cfg.gemini_key
 
+    @pytest.mark.parametrize(
+        "placeholder",
+        ["your_gemini_api_key_from_google_ai_studio", "YOUR_GEMINI_API_KEY"],
+    )
+    def test_placeholder_gemini_key_raises_value_error(self, placeholder: str) -> None:
+        cfg = _make_settings(GEMINI_API_KEY=placeholder)
+
+        with pytest.raises(ValueError, match="Gemini API key"):
+            _ = cfg.gemini_key
+
     def test_settings_can_boot_without_gemini_keys_configured(self) -> None:
         """Missing Gemini keys must not break app startup or unrelated unit tests."""
         cfg = _make_settings()
@@ -79,3 +100,8 @@ class TestGeminiSettings:
     def test_gemini_timeout_must_be_strictly_positive(self, invalid_timeout: int) -> None:
         with pytest.raises(ValidationError):
             _make_settings(GEMINI_TIMEOUT_SECONDS=invalid_timeout)
+
+    @pytest.mark.parametrize("invalid_timeout", [0, -0.5])
+    def test_recommendation_timeout_must_be_strictly_positive(self, invalid_timeout: float) -> None:
+        with pytest.raises(ValidationError):
+            _make_settings(GEMINI_RECOMMENDATION_TIMEOUT_SECONDS=invalid_timeout)

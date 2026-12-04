@@ -14,6 +14,12 @@ from app.models.store import KycStatus, Store
 from app.models.user import UserRole
 from app.repositories import preference_repo
 from app.repositories.store_repo import format_point_wkt
+from app.services import recommendation_service as recommendation_service_module
+
+
+@pytest.fixture(autouse=True)
+def _disable_unmocked_gemini(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(recommendation_service_module, "_configured_gemini_adapter", lambda: None)
 
 
 async def _seed_consumer_with_dishes(
@@ -234,6 +240,17 @@ async def test_semantic_search_excludes_allergens(
     assert seeded["safe_name"] in names
     assert seeded["unsafe_name"] not in names
     assert "extracted_filters" in body
+    assert body["is_fallback"] is True
+    assert {"items", "total", "extracted_filters", "is_fallback"} <= set(body)
+    assert {
+        "id",
+        "store_id",
+        "name",
+        "current_price",
+        "score",
+        "breakdown",
+        "ai_justification",
+    } <= set(body["items"][0])
 
 
 @pytest.mark.asyncio
