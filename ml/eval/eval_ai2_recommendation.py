@@ -14,18 +14,17 @@ all 5 AI-2 KPIs:
 
 Usage:
     # Offline / deterministic fallback mode (default, CI-safe):
-    backend/.venv\Scripts\python.exe ml/eval/eval_ai2_recommendation.py
+    backend/.venv\\Scripts\\python.exe ml/eval/eval_ai2_recommendation.py
 
     # Live mode (attempts real Gemini 2.5 Flash if GEMINI_TEST_API /
     # GEMINI_DEMO_API is configured; gracefully degrades to fallback):
-    backend/.venv\Scripts\python.exe ml/eval/eval_ai2_recommendation.py --live
+    backend/.venv\\Scripts\\python.exe ml/eval/eval_ai2_recommendation.py --live
 
     # Save a JSON benchmark report:
-    backend/.venv\Scripts\python.exe ml/eval/eval_ai2_recommendation.py \
+    backend/.venv\\Scripts\\python.exe ml/eval/eval_ai2_recommendation.py \
         --output-json ml/eval/ai2_benchmark_report.json
 """
 
-# ruff: noqa: E402
 from __future__ import annotations
 
 import argparse
@@ -38,18 +37,22 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import time as _time
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
 # --------------------------------------------------------------------------- #
 # Make `backend/` importable regardless of the caller's working directory.
+# Must run before any `app.*` import below.
 # --------------------------------------------------------------------------- #
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_DIR = REPO_ROOT / "backend"
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+from app.models.dish import Dish
+from app.models.menu_item import ItemCategory, MenuItem
+from app.models.store import Store
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -57,23 +60,14 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import StaticPool
 
-# Importing the model modules registers every ORM class on `Base.metadata`
-# so create_all() can build the full test schema (import order matters to avoid
-# a pre-existing circular import between app.core.allergens and app.schemas).
-import app.models as _models  # noqa: F401
-from app.core.allergens import (  # noqa: E402
-    _SYNONYM_MAP,
-    normalize_allergens,
-)
-from app.core.config import settings  # noqa: E402
-from app.db.base import Base  # noqa: E402
-from app.models.dish import Dish, DishStatus
-from app.models.menu_item import DietaryType, ItemCategory, MenuItem  # noqa: E402
-from app.models.store import KycStatus, Store  # noqa: E402
-from app.models.user import DietaryPreference, User, UserPreference, UserRole  # noqa: E402
-from app.repositories.recommendation_repo import list_candidate_dishes  # noqa: E402
-from app.services.dish_service import DishService  # noqa: E402
-from app.services.recommendation_service import RecommendationService  # noqa: E402
+# --------------------------------------------------------------------------- #
+# NOTE: All other `app.*` imports are lazy (inside the functions that use them) so
+# that module load never triggers the pre-existing circular import between
+# `app.core.allergens` and `app.schemas`.  Every app symbol is only needed at
+# runtime (inside `run_evaluation` / the scenario seeders), never at module
+# definition time, so lazy import is safe and keeps module-level imports
+# isort-clean.
+# --------------------------------------------------------------------------- #
 
 # --------------------------------------------------------------------------- #
 # Constants
@@ -215,7 +209,7 @@ def _parse_price(text: str) -> Decimal | None:
         raw = m.group(1).replace(",", ".").replace(".", "")
         try:
             value = Decimal(raw)
-        except Exception:
+        except InvalidOperation:
             continue
         unit = (m.group(2) or "").lower() if m.lastindex >= 2 else ""
         if unit in ("k", "nghin", "ngan", "canh"):
@@ -262,7 +256,12 @@ def _allergen_entries() -> list[tuple[str, list[str]]]:
     as "dau" (peanut/soybean/lupin ambiguous) or "nuoc" (water/fish ambiguous)
     are intentionally excluded except for the curated safe set above, to avoid
     false-positive allergen extraction.
+
+    `_SYNONYM_MAP` is imported lazily from `app.core.allergens` so module load
+    never triggers the `app.core.allergens` <-> `app.schemas` circular import.
     """
+    from app.core.allergens import _SYNONYM_MAP
+
     entries: list[tuple[str, list[str]]] = []
     for key, canons in _SYNONYM_MAP.items():
         if " " in key:
@@ -272,17 +271,27 @@ def _allergen_entries() -> list[tuple[str, list[str]]]:
     return entries
 
 
-_ALLERGEN_ENTRIES = _allergen_entries()
+_ALLERGEN_ENTRIES_CACHE: list[tuple[str, list[str]]] | None = None
+
+
+def _get_allergen_entries() -> list[tuple[str, list[str]]]:
+    """Memoized allergen entry list (computed on first use)."""
+    global _ALLERGEN_ENTRIES_CACHE
+    if _ALLERGEN_ENTRIES_CACHE is None:
+        _ALLERGEN_ENTRIES_CACHE = _allergen_entries()
+    return _ALLERGEN_ENTRIES_CACHE
 
 
 def _extract_excluded_allergens(text: str) -> list[str]:
     """Extract allergens named in the query (positive mentions such as "tom",
     "dau phong", "sua", or composite "hai san", plus "khong <X>" negations)
     and expand to canonical EU FIC keys."""
+    from app.core.allergens import normalize_allergens
+
     folded = _fold(text)
     found: list[str] = []
     # Positive mentions of allergen synonyms (word-boundary aware).
-    for key, canons in _ALLERGEN_ENTRIES:
+    for key, canons in _get_allergen_entries():
         if f" {key} " in f" {folded} ":
             for c in canons:
                 if c not in found:
@@ -331,7 +340,10 @@ def _extract_keywords(text: str) -> list[str]:
 
 def _extract_urgent(text: str) -> bool:
     folded = _fold(text)
-    return any(tok in folded for tok in ["giam gia sau", "sau", "gio chot", "chot", "xa", "sieum"])
+    return any(
+        tok in folded
+        for tok in ["giam gia sau", "sau", "gio chot", "chot", "xa", "sieum"]
+    )
 
 
 def extract_intent(query: str) -> dict[str, Any]:
@@ -441,8 +453,16 @@ def _register(ctx: SeedContext, string_id: str, obj: Any) -> None:
     ctx.string_by_uuid[uid] = string_id
 
 
-async def _seed_scenario(db: AsyncSession, scenario: dict[str, Any], ctx: SeedContext) -> uuid.UUID:
+async def _seed_scenario(
+    db: AsyncSession, scenario: dict[str, Any], ctx: SeedContext
+) -> uuid.UUID:
     """Seed one scenario's catalog + a consumer user with preferences."""
+    from app.core.allergens import normalize_allergens
+    from app.models.dish import Dish, DishStatus
+    from app.models.menu_item import DietaryType, ItemCategory, MenuItem
+    from app.models.store import KycStatus, Store
+    from app.models.user import DietaryPreference, User, UserPreference, UserRole
+
     # Consumer user.
     consumer = User(
         email=f"eval-{scenario['case_id'].lower()}@ecobite.vn",
@@ -506,7 +526,9 @@ async def _seed_scenario(db: AsyncSession, scenario: dict[str, Any], ctx: SeedCo
             original_price=Decimal(str(d["original_price"])),
             rescue_price=Decimal(str(d["rescue_price"])),
             rule_discount_price=(
-                Decimal(str(d["rule_discount_price"])) if d.get("rule_discount_price") else None
+                Decimal(str(d["rule_discount_price"]))
+                if d.get("rule_discount_price")
+                else None
             ),
             override_discounted_price=(
                 Decimal(str(d["override_discounted_price"]))
@@ -536,10 +558,14 @@ async def _seed_scenario(db: AsyncSession, scenario: dict[str, Any], ctx: SeedCo
     excluded_canon = normalize_allergens(excluded_raw, strict=True)
     pref = UserPreference(
         user_id=consumer.id,
-        preferred_categories=[c.upper() for c in profile.get("preferred_categories", [])],
+        preferred_categories=[
+            c.upper() for c in profile.get("preferred_categories", [])
+        ],
         dietary_preference=DietaryPreference[profile.get("dietary_preference", "NONE")],
         excluded_allergens=excluded_canon,
-        max_budget=Decimal(str(profile["max_budget"])) if profile.get("max_budget") else None,
+        max_budget=Decimal(str(profile["max_budget"]))
+        if profile.get("max_budget")
+        else None,
     )
     db.add(pref)
     await db.commit()
@@ -576,6 +602,9 @@ async def _evaluate_personalized(
     ctx: SeedContext,
     gemini_client: Any | None,
 ) -> CaseResult:
+    from app.core.allergens import normalize_allergens
+    from app.services.recommendation_service import RecommendationService
+
     case_id = scenario["case_id"]
     lat = scenario["user_location"]["lat"]
     lng = scenario["user_location"]["lng"]
@@ -690,6 +719,11 @@ async def _evaluate_semantic(
     scenario: dict[str, Any],
     ctx: SeedContext,
 ) -> CaseResult:
+    from app.core.allergens import normalize_allergens
+    from app.repositories.recommendation_repo import list_candidate_dishes
+    from app.services.dish_service import DishService
+    from app.services.recommendation_service import RecommendationService
+
     case_id = scenario["case_id"]
     lat = scenario["user_location"]["lat"]
     lng = scenario["user_location"]["lng"]
@@ -702,7 +736,9 @@ async def _evaluate_semantic(
     intent = extract_intent(query)
     # Real Layer 1 repo call: safe candidates with user + query exclusions unioned.
     profile = scenario["user_profile"]
-    user_excluded = normalize_allergens(profile.get("excluded_allergens", []), strict=True)
+    user_excluded = normalize_allergens(
+        profile.get("excluded_allergens", []), strict=True
+    )
     query_excluded = normalize_allergens(intent["excluded_allergens"], strict=True)
     union_excluded = list(dict.fromkeys(user_excluded + query_excluded))
 
@@ -742,7 +778,11 @@ async def _evaluate_semantic(
                 continue
         if keywords:
             haystack = " ".join(
-                [dish.name or "", dish.description or "", " ".join(dish.ingredients or [])]
+                [
+                    dish.name or "",
+                    dish.description or "",
+                    " ".join(dish.ingredients or []),
+                ]
             ).lower()
             if not any(k.lower() in haystack for k in keywords):
                 continue
@@ -778,7 +818,7 @@ async def _evaluate_semantic(
 
     def _fields_equal(a: Any, b: Any) -> bool:
         if isinstance(a, list) and isinstance(b, list):
-            return set(_fold(x) for x in a) == set(_fold(x) for x in b)
+            return {_fold(x) for x in a} == {_fold(x) for x in b}
         if isinstance(a, Decimal) and isinstance(b, int | float | Decimal):
             return Decimal(str(a)) == Decimal(str(b))
         return a == b
@@ -790,12 +830,14 @@ async def _evaluate_semantic(
     total += 1
     correct += int(_fields_equal(intent["dietary"], expected.get("dietary")))
     total += 1
-    correct += int(_fields_equal(intent["excluded_allergens"], expected.get("excluded_allergens")))
+    correct += int(
+        _fields_equal(intent["excluded_allergens"], expected.get("excluded_allergens"))
+    )
     total += 1
     correct += int(_fields_equal(intent["urgent_only"], expected.get("urgent_only")))
     # Keywords: lenient overlap check.
-    exp_kw = set(_fold(x) for x in expected.get("keywords", []))
-    got_kw = set(_fold(x) for x in intent["keywords"])
+    exp_kw = {_fold(x) for x in expected.get("keywords", [])}
+    got_kw = {_fold(x) for x in intent["keywords"]}
     kw_ok = bool(exp_kw & got_kw) if exp_kw else (not got_kw)
     total += 1
     correct += int(kw_ok)
@@ -818,7 +860,11 @@ async def _evaluate_semantic(
 # --------------------------------------------------------------------------- #
 
 
-async def _calibrate_fallback_latency(db: AsyncSession, ctx: SeedContext, n: int = 200) -> float:
+async def _calibrate_fallback_latency(
+    db: AsyncSession, ctx: SeedContext, n: int = 200
+) -> float:
+    from app.services.recommendation_service import RecommendationService
+
     service = RecommendationService(db)
     latencies: list[float] = []
     dishes = list(ctx.dishes.values())
@@ -850,12 +896,18 @@ async def run_evaluation(
         personalized = personalized[:limit]
         semantic = semantic[:limit]
 
+    # Lazy app imports: import app.schemas.nlp FIRST so the
+    # app.core.allergens <-> app.schemas circular import is broken
+    # (app.core.allergens loads fully while nested inside
+    #  app.schemas.user_preference during the app.schemas.nlp load).
+    import app.schemas.nlp  # noqa: F401 — circular-import guard only
+    from app.core.config import settings
+    from app.db.base import Base
+
     gemini_client = None
     mode = "offline-fallback"
     if live:
         try:
-            from app.core.config import Settings  # noqa: F401
-
             _ = settings.gemini_key  # raises if unconfigured
             # Real adapter is wired by Huy's lane (EC5-03); if unavailable,
             # degrade gracefully to deterministic fallback.
@@ -912,16 +964,22 @@ async def run_evaluation(
     precision_values = [r.precision3 for r in pers if r.precision3 is not None]
     avg_ndcg3 = round(sum(ndcg_values) / len(ndcg_values), 4) if ndcg_values else 0.0
     avg_precision3 = (
-        round(sum(precision_values) / len(precision_values), 4) if precision_values else 0.0
+        round(sum(precision_values) / len(precision_values), 4)
+        if precision_values
+        else 0.0
     )
 
     intent_correct = sum(r.intent_correct_fields for r in sem)
     intent_total = sum(r.intent_total_fields for r in sem)
-    intent_accuracy = round(100.0 * intent_correct / intent_total, 2) if intent_total else 0.0
+    intent_accuracy = (
+        round(100.0 * intent_correct / intent_total, 2) if intent_total else 0.0
+    )
 
     faithful_cases = sum(1 for r in pers if r.faithful)
     faithful_total = len(pers)
-    faithfulness = round(100.0 * faithful_cases / faithful_total, 2) if faithful_total else 0.0
+    faithfulness = (
+        round(100.0 * faithful_cases / faithful_total, 2) if faithful_total else 0.0
+    )
     # Count justifications with ungrounded numbers / faithfulness failures.
     faith_failures = sum(1 for r in pers if not r.faithful)
     hallucinated_rate = round(100.0 * faith_failures / max(faithful_total, 1), 2)
@@ -999,7 +1057,12 @@ async def run_evaluation(
     # Pass/fail
     # ------------------------------------------------------------------ #
     checks = [
-        ("Allergen Leakage Rate", f"{allergen_leakage_rate:.2f}%", "== 0.0%", total_leaked == 0),
+        (
+            "Allergen Leakage Rate",
+            f"{allergen_leakage_rate:.2f}%",
+            "== 0.0%",
+            total_leaked == 0,
+        ),
         ("NDCG@3", f"{avg_ndcg3:.4f}", f">= {NDCG_TARGET}", avg_ndcg3 >= NDCG_TARGET),
         ("Precision@3", f"{avg_precision3:.4f}", "reported", True),
         (
@@ -1072,7 +1135,9 @@ async def run_evaluation(
             "fallback_pass": fallback_p95_ms < FALLBACK_LATENCY_TARGET_MS,
         },
         "all_pass": all_pass,
-        "checks": [{"name": n, "observed": o, "target": t, "pass": p} for n, o, t, p in checks],
+        "checks": [
+            {"name": n, "observed": o, "target": t, "pass": p} for n, o, t, p in checks
+        ],
         "cases": [
             {
                 "case_id": r.case_id,
@@ -1209,7 +1274,9 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    summary = asyncio.run(run_evaluation(args.dataset, live=args.live, limit=args.limit))
+    summary = asyncio.run(
+        run_evaluation(args.dataset, live=args.live, limit=args.limit)
+    )
     _print_report(summary)
 
     if args.output_json is not None:
