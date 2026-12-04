@@ -55,6 +55,9 @@ class SemanticSearchFilter(BaseModel):
     keywords: list[str] = Field(
         default_factory=list, description="Keywords to match against dish name/description"
     )
+    excluded_allergens: list[str] = Field(
+        default_factory=list, description="Allergens explicitly excluded by the query"
+    )
 
 
 class SemanticSearchRequest(BaseModel):
@@ -72,3 +75,4 @@ class SemanticSearchResponse(BaseModel):
     items: list[DishRecommendationItem]
     total: int
     extracted_filters: SemanticSearchFilter
+    is_fallback: bool = False
