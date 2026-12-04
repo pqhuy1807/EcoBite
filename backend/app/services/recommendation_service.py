@@ -15,14 +15,24 @@ Implements AI Feature 2 baseline:
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
+import json
 import logging
+import re
 import uuid
+from decimal import Decimal
 from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ValidationError
+from redis.exceptions import RedisError
 
+from app.core.allergens import fold_vietnamese, normalize_allergens
+from app.core.config import settings
+from app.core.redis import get_redis
 from app.models.user import DietaryPreference, UserPreference
 from app.repositories import preference_repo, recommendation_repo
+from app.schemas.recommendation import SemanticSearchFilter
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +40,9 @@ PROXIMITY_WEIGHT = 0.40
 DISCOUNT_WEIGHT = 0.30
 TASTE_WEIGHT = 0.30
 DEFAULT_TOP_K = 3
-GEMINI_MODEL = "gemini-2.5-flash"
+SEMANTIC_SEARCH_LIMIT = 30
+JUSTIFICATION_CACHE_TTL_SECONDS = 300
+CACHE_IO_TIMEOUT_SECONDS = 0.1
 
 
 @runtime_checkable
@@ -57,6 +69,50 @@ class _JustificationBatch(BaseModel):
     justifications: list[_DishJustification]
 
 
+class GoogleGenAIRecommendationAdapter:
+    """Async adapter for the pinned Google GenAI SDK."""
+
+    def __init__(self, api_key: str) -> None:
+        from google.genai import Client
+
+        self._client = Client(api_key=api_key)
+
+    async def generate_content(
+        self,
+        *,
+        model: str,
+        contents: str,
+        config: Any,
+    ) -> Any:
+        from google.genai import types
+
+        sdk_config = types.GenerateContentConfig(**config) if isinstance(config, dict) else config
+        return await self._client.aio.models.generate_content(
+            model=model,
+            contents=contents,
+            config=sdk_config,
+        )
+
+
+_gemini_adapter: GoogleGenAIRecommendationAdapter | None = None
+_gemini_key_fingerprint: str | None = None
+
+
+def _configured_gemini_adapter() -> GoogleGenAIRecommendationAdapter | None:
+    """Reuse the SDK's process-level async client; this SDK version has no public close API."""
+    global _gemini_adapter, _gemini_key_fingerprint
+    try:
+        api_key = settings.gemini_key
+    except ValueError:
+        return None
+
+    fingerprint = hashlib.sha256(api_key.encode()).hexdigest()
+    if _gemini_adapter is None or fingerprint != _gemini_key_fingerprint:
+        _gemini_adapter = GoogleGenAIRecommendationAdapter(api_key)
+        _gemini_key_fingerprint = fingerprint
+    return _gemini_adapter
+
+
 class RecommendationService:
     """Multi-factor recommendation engine with Gemini-powered justifications."""
 
@@ -65,9 +121,13 @@ class RecommendationService:
         db,
         *,
         gemini_client: GeminiClient | None = None,
+        redis_client: Any | None = None,
     ) -> None:
         self.db = db
+        if gemini_client is None:
+            gemini_client = _configured_gemini_adapter()
         self.gemini_client = gemini_client
+        self.redis_client = redis_client
 
     # ------------------------------------------------------------------ #
     # Public API: personalized recommendations (GET /recommendations/personalized)
@@ -159,6 +219,170 @@ class RecommendationService:
             "user_location": {"lat": lat, "lng": lng},
             "radius_km": radius_km,
         }
+
+    async def search_semantic(
+        self,
+        *,
+        user_id: str | None,
+        query: str,
+        lat: float,
+        lng: float,
+        radius_km: float = 3.0,
+    ) -> dict[str, Any]:
+        """Parse a Vietnamese query and return ranked candidates after SQL safety filtering."""
+        filters, is_fallback = await self._extract_semantic_filters(query)
+        preference = (
+            await preference_repo.get_by_user_id(self.db, uuid.UUID(user_id))
+            if user_id is not None
+            else None
+        )
+
+        query_exclusions = normalize_allergens(
+            [*filters.excluded_allergens, *_extract_query_exclusions(query)],
+            strict=False,
+        )
+        filters.excluded_allergens = query_exclusions
+        user_exclusions = (
+            normalize_allergens(preference.excluded_allergens or [], strict=False)
+            if preference
+            else []
+        )
+        excluded_allergens = list(dict.fromkeys([*user_exclusions, *query_exclusions]))
+
+        dietary_preferences = [
+            value
+            for value in (
+                preference.dietary_preference if preference else DietaryPreference.NONE,
+                filters.dietary,
+            )
+            if value is not None and value != DietaryPreference.NONE
+        ]
+        if DietaryPreference.VEGAN in dietary_preferences:
+            dietary_preference = DietaryPreference.VEGAN
+        elif dietary_preferences:
+            dietary_preference = DietaryPreference.VEGETARIAN
+        else:
+            dietary_preference = DietaryPreference.NONE
+
+        safe_candidates = await recommendation_repo.fetch_safe_candidates(
+            self.db,
+            lat=lat,
+            lng=lng,
+            radius_km=radius_km,
+            excluded_allergens=excluded_allergens,
+            dietary_preference=dietary_preference,
+            categories=filters.categories or None,
+            limit=100,
+        )
+
+        budgets = [
+            budget
+            for budget in (filters.max_price, preference.max_budget if preference else None)
+            if budget is not None
+        ]
+        max_budget = min(budgets) if budgets else None
+        preferred_categories = list(preference.preferred_categories or []) if preference else []
+
+        scored: list[tuple[float, Any, Any, float, dict[str, float]]] = []
+        for candidate in safe_candidates:
+            dish = candidate.dish
+            current_price = self._current_price(dish)[0]
+            if (
+                max_budget is not None
+                and current_price is not None
+                and Decimal(str(current_price)) > max_budget
+            ):
+                continue
+            if filters.keywords:
+                haystack = fold_vietnamese(
+                    " ".join(
+                        [
+                            dish.name or "",
+                            dish.description or "",
+                            " ".join(dish.ingredients or []),
+                        ]
+                    )
+                )
+                if not any(fold_vietnamese(keyword) in haystack for keyword in filters.keywords):
+                    continue
+            score, breakdown = self._score_dish(
+                dish=dish,
+                dist_m=candidate.distance_meters,
+                radius_km=radius_km,
+                preferred_categories=preferred_categories,
+                dietary_preference=(
+                    preference.dietary_preference if preference else DietaryPreference.NONE
+                ),
+                max_budget=preference.max_budget if preference else None,
+            )
+            scored.append((score, dish, candidate.store, candidate.distance_meters, breakdown))
+
+        scored.sort(key=lambda item: (-item[0], item[3], item[1].pickup_end_time, str(item[1].id)))
+        items = []
+        for score, dish, store, distance_meters, breakdown in scored[:SEMANTIC_SEARCH_LIMIT]:
+            items.append(
+                {
+                    "id": str(dish.id),
+                    "store_id": str(dish.store_id),
+                    "store_name": store.name,
+                    "name": dish.name,
+                    "category": dish.category,
+                    "current_price": self._current_price(dish)[0],
+                    "original_price": dish.original_price,
+                    "is_rule_discount_active": breakdown.get("rush_active", False),
+                    "distance_meters": round(distance_meters, 1),
+                    "score": round(score, 4),
+                    "breakdown": breakdown,
+                    "ai_justification": self._fallback_justification(dish),
+                }
+            )
+
+        return {
+            "items": items,
+            "total": len(items),
+            "extracted_filters": filters,
+            "is_fallback": is_fallback,
+        }
+
+    async def _extract_semantic_filters(self, query: str) -> tuple[SemanticSearchFilter, bool]:
+        if self.gemini_client is None:
+            return _fallback_semantic_filters(query), True
+
+        prompt = (
+            "Trích xuất truy vấn tìm món EcoBite bằng tiếng Việt thành JSON theo schema. "
+            "max_price là ngân sách VND; categories chỉ dùng RICE, NOODLES, BAKERY, "
+            "BEVERAGE, VEGETARIAN, OTHER; dietary chỉ dùng NONE, VEGAN, VEGETARIAN; "
+            "keywords là các tên món/đặc tính cần tìm; excluded_allergens là các tên "
+            "EU FIC canonical cần tránh. Không tự suy diễn dị ứng. "
+            f'Truy vấn: """{query}"""'
+        )
+        try:
+            response = await asyncio.wait_for(
+                self.gemini_client.generate_content(
+                    model=settings.GEMINI_MODEL,
+                    contents=prompt,
+                    config={
+                        "response_mime_type": "application/json",
+                        "response_schema": SemanticSearchFilter,
+                    },
+                ),
+                timeout=settings.GEMINI_RECOMMENDATION_TIMEOUT_SECONDS,
+            )
+            parsed = getattr(response, "parsed", None)
+            if parsed is None:
+                parsed = SemanticSearchFilter.model_validate_json(
+                    getattr(response, "text", "") or ""
+                )
+            elif not isinstance(parsed, SemanticSearchFilter):
+                parsed = SemanticSearchFilter.model_validate(parsed)
+            parsed.excluded_allergens = normalize_allergens(parsed.excluded_allergens, strict=False)
+            return parsed, False
+        except Exception as exc:
+            logger.warning(
+                "Semantic search intent extraction failed (%s); using regex fallback",
+                type(exc).__name__,
+            )
+            return _fallback_semantic_filters(query), True
 
     # ------------------------------------------------------------------ #
     # Layer 2 — deterministic heuristic scoring
@@ -258,30 +482,125 @@ class RecommendationService:
             logger.warning("Recommendation: no Gemini client configured — using fallback")
             return {str(d.id): self._fallback_justification(d) for d, _, _ in candidates}
 
+        results: dict[str, str] = {}
+        uncached: list[tuple[Any, Any, Any]] = []
+        cache_keys: dict[str, str] = {}
+        for dish, store, score in candidates:
+            dish_id = str(dish.id)
+            cache_key = self._justification_cache_key(user_pref, dish_id)
+            cache_keys[dish_id] = cache_key
+            cached = await self._get_cached_justification(cache_key)
+            if cached:
+                results[dish_id] = cached
+            else:
+                uncached.append((dish, store, score))
+
+        if not uncached:
+            return results
+
         try:
-            prompt = self._build_justification_prompt(user_pref, candidates)
-            response = await self.gemini_client.generate_content(
-                model=GEMINI_MODEL,
-                contents=prompt,
-                config={
-                    "response_mime_type": "application/json",
-                    "response_schema": _JustificationBatch,
-                },
+            prompt = self._build_justification_prompt(user_pref, uncached)
+            response = await asyncio.wait_for(
+                self.gemini_client.generate_content(
+                    model=settings.GEMINI_MODEL,
+                    contents=prompt,
+                    config={
+                        "response_mime_type": "application/json",
+                        "response_schema": _JustificationBatch,
+                    },
+                ),
+                timeout=settings.GEMINI_RECOMMENDATION_TIMEOUT_SECONDS,
             )
             parsed = getattr(response, "parsed", None)
             if parsed is None:
                 raw = getattr(response, "text", "") or ""
                 parsed = _JustificationBatch.model_validate_json(raw)
             if not isinstance(parsed, _JustificationBatch):
-                raise ValueError("Gemini did not return a JustificationBatch")
-
-            return {j.dish_id: j.justification for j in parsed.justifications}
+                parsed = _JustificationBatch.model_validate(parsed)
+            generated = {
+                item.dish_id: item.justification.strip()
+                for item in parsed.justifications
+                if item.justification.strip()
+            }
+            for dish, _, _ in uncached:
+                dish_id = str(dish.id)
+                justification = generated.get(dish_id)
+                if justification is not None:
+                    results[dish_id] = justification
+                    await self._set_cached_justification(cache_keys[dish_id], justification)
         except (ValidationError, ValueError) as exc:
-            logger.warning("Recommendation: Gemini output failed schema validation: %s", exc)
+            logger.warning(
+                "Recommendation: Gemini output failed schema validation (%s); using fallback",
+                type(exc).__name__,
+            )
         except Exception as exc:  # timeout, network, quota, etc.
-            logger.warning("Recommendation: Gemini call failed (%s) — fallback", exc)
+            logger.warning("Recommendation: Gemini call failed (%s) — fallback", type(exc).__name__)
 
-        return {str(d.id): self._fallback_justification(d) for d, _, _ in candidates}
+        for dish, _, _ in uncached:
+            results.setdefault(str(dish.id), self._fallback_justification(dish))
+        return results
+
+    @staticmethod
+    def _justification_cache_key(user_pref: UserPreference | None, dish_id: str) -> str:
+        preferences = {
+            "excluded_allergens": sorted(
+                normalize_allergens(user_pref.excluded_allergens or [], strict=False)
+            )
+            if user_pref
+            else [],
+            "preferred_categories": sorted(
+                str(category).upper() for category in (user_pref.preferred_categories or [])
+            )
+            if user_pref
+            else [],
+            "dietary_preference": (
+                str(
+                    getattr(user_pref.dietary_preference, "value", user_pref.dietary_preference)
+                ).upper()
+                if user_pref
+                else DietaryPreference.NONE.value
+            ),
+            "max_budget": (
+                str(Decimal(str(user_pref.max_budget)).normalize())
+                if user_pref and user_pref.max_budget is not None
+                else None
+            ),
+        }
+        normalized = json.dumps(
+            {"preferences": preferences, "dish_id": dish_id},
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        return f"recommendation:justification:{hashlib.sha256(normalized.encode()).hexdigest()}"
+
+    async def _get_cached_justification(self, key: str) -> str | None:
+        try:
+            client = self.redis_client if self.redis_client is not None else get_redis()
+            value = await asyncio.wait_for(
+                client.get(key),
+                timeout=min(CACHE_IO_TIMEOUT_SECONDS, settings.REDIS_SOCKET_TIMEOUT_SECONDS),
+            )
+            return value if isinstance(value, str) and value else None
+        except (RedisError, OSError, TimeoutError) as exc:
+            logger.warning(
+                "Recommendation cache read failed (%s); continuing without cache",
+                type(exc).__name__,
+            )
+            return None
+
+    async def _set_cached_justification(self, key: str, value: str) -> None:
+        try:
+            client = self.redis_client if self.redis_client is not None else get_redis()
+            await asyncio.wait_for(
+                client.set(key, value, ex=JUSTIFICATION_CACHE_TTL_SECONDS),
+                timeout=min(CACHE_IO_TIMEOUT_SECONDS, settings.REDIS_SOCKET_TIMEOUT_SECONDS),
+            )
+        except (RedisError, OSError, TimeoutError) as exc:
+            logger.warning(
+                "Recommendation cache write failed (%s); continuing without cache",
+                type(exc).__name__,
+            )
 
     @staticmethod
     def _build_justification_prompt(
@@ -311,3 +630,114 @@ class RecommendationService:
             f"{dish.name} ({dish.category.value}) là lựa chọn ăn cứu vặt hoàn hảo, "
             f"giá đã giảm sâu và còn {dish.remaining_quantity} suất — hãy nhanh tay đặt món!"
         )
+
+
+def _fallback_semantic_filters(query: str) -> SemanticSearchFilter:
+    """Extract deterministic budget, category, dietary, keyword, and allergen filters."""
+    normalized = fold_vietnamese(query)
+    categories = []
+
+    if "banh mi" in normalized or re.search(r"\bbanh\b", normalized):
+        categories.append("BAKERY")
+    elif any(term in normalized for term in ("tra sua", "ca phe", "sinh to", "do uong")):
+        categories.append("BEVERAGE")
+    if any(
+        term in normalized for term in ("mon nuoc", "pho", "bun", "hu tieu", "mi quang", "mien")
+    ):
+        categories.append("NOODLES")
+    if re.search(r"\bcom\b", normalized):
+        categories.append("RICE")
+
+    dietary = None
+    if "vegan" in normalized or "thuan chay" in normalized:
+        dietary = DietaryPreference.VEGAN
+    elif "vegetarian" in normalized or re.search(r"\bchay\b", normalized):
+        dietary = DietaryPreference.VEGETARIAN
+
+    keywords: list[str] = []
+    keyword_groups = (
+        (("mon nuoc", "pho", "bun", "hu tieu", "mi quang", "mien"), ["pho", "bun", "hu tieu"]),
+        (("com",), ["com"]),
+        (("banh mi", "banh"), ["banh"]),
+        (("tra sua", "ca phe", "sinh to"), ["tra sua", "ca phe", "sinh to"]),
+    )
+    for triggers, terms in keyword_groups:
+        if any(term in normalized for term in triggers):
+            keywords.extend(terms)
+    if not keywords and not categories:
+        stop_words = {
+            "an",
+            "day",
+            "gan",
+            "hay",
+            "khong",
+            "mon",
+            "tim",
+            "toi",
+            "duoi",
+            "re",
+            "nhe",
+            "cho",
+            "da",
+            "nghin",
+            "ngan",
+            "canh",
+            "dong",
+        }
+        keywords = [
+            word
+            for word in re.findall(r"[a-z0-9]+", normalized)
+            if word not in stop_words and not word.isdigit()
+        ][:5]
+
+    return SemanticSearchFilter(
+        max_price=_extract_budget(normalized),
+        categories=list(dict.fromkeys(categories)),
+        dietary=dietary,
+        keywords=list(dict.fromkeys(keywords)),
+        excluded_allergens=_extract_query_exclusions(normalized),
+    )
+
+
+def _extract_budget(query: str) -> Decimal | None:
+    """Parse common Vietnamese VND forms such as 30k, 25 cành, and 35.000đ."""
+    patterns = (
+        re.compile(
+            r"(?:duoi|toi da|khong qua|tam|khoang)\s*"
+            r"(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*"
+            r"(k|nghin|ngan|canh|dong|d)?\b"
+        ),
+        re.compile(r"\b(\d{1,3}(?:[.,]\d{3})+)\s*(?:dong|d)?\b"),
+        re.compile(r"\b(\d+)\s*(k|nghin|ngan|canh|dong)\b"),
+    )
+    for pattern in patterns:
+        match = pattern.search(query)
+        if not match:
+            continue
+        raw_amount = match.group(1)
+        suffix = (match.group(2) or "").lower() if match.lastindex and match.lastindex > 1 else ""
+        if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", raw_amount):
+            amount = Decimal(raw_amount.replace(".", "").replace(",", ""))
+        else:
+            amount = Decimal(raw_amount.replace(",", "."))
+        if suffix in {"k", "nghin", "ngan", "canh"}:
+            amount *= 1000
+        return amount
+    return None
+
+
+def _extract_query_exclusions(query: str) -> list[str]:
+    """Recognize explicitly negated allergen names without asking Gemini to decide safety."""
+    normalized = fold_vietnamese(query)
+    exclusions: list[str] = []
+    for match in re.finditer(r"\b(?:khong|tranh)\s+([^,;]+)", normalized):
+        segment = re.split(
+            r"\b(?:duoi|toi da|khong qua|tam|khoang|gan day)\b",
+            match.group(1),
+            maxsplit=1,
+        )[0]
+        words = segment.split()[:6]
+        for start in range(len(words)):
+            for end in range(start + 1, min(len(words), start + 4) + 1):
+                exclusions.extend(normalize_allergens([" ".join(words[start:end])], strict=False))
+    return list(dict.fromkeys(exclusions))

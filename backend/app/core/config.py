@@ -63,12 +63,16 @@ class Settings(BaseSettings):
         "http://127.0.0.1:8000",
     ]
     # --- Gemini API -----------------------------------------------------------------
-    # Paid-tier API use for demo only
+    # Primary Gemini API key (paid-tier, production/demo)
+    GEMINI_API_KEY: str = ""
+    # Paid-tier API use for demo only (fallback)
     GEMINI_DEMO_API: str = ""
-    # Free-tier API for testing
+    # Free-tier API for testing (fallback)
     GEMINI_TEST_API: str = ""
     GEMINI_MODEL: str = "gemini-2.5-flash"
     GEMINI_TIMEOUT_SECONDS: int = Field(default=15, gt=0)
+    # Dedicated timeout (seconds) for AI-2 recommendation Gemini calls
+    GEMINI_RECOMMENDATION_TIMEOUT_SECONDS: float = Field(default=2.0, gt=0)
     # Flag for using demo key
     GEMINI_USE_DEMO_KEY: bool = False
 
@@ -110,11 +114,30 @@ class Settings(BaseSettings):
 
     @property
     def gemini_key(self) -> str:
-        """Return the API key for Gemini."""
-        key = self.GEMINI_DEMO_API if self.GEMINI_USE_DEMO_KEY else self.GEMINI_TEST_API
-        if not key or not key.strip():
-            raise ValueError("Gemini API key must be configured and non-empty")
-        return key.strip()
+        """Return the active Gemini API key.
+
+        Resolution order:
+          1. ``GEMINI_API_KEY`` (primary, non-empty, non-placeholder)
+          2. ``GEMINI_DEMO_API`` when ``GEMINI_USE_DEMO_KEY=True``
+          3. ``GEMINI_TEST_API`` (free-tier, testing)
+
+        Raises ``ValueError`` when no usable key is configured so callers can
+        degrade gracefully to deterministic fallback instead of crashing.
+        """
+        # 1. Primary key — must be non-empty and not a placeholder.
+        primary = (self.GEMINI_API_KEY or "").strip()
+        if primary and "your_gemini_api_key" not in primary.casefold():
+            return primary
+        # 2. Demo key (paid-tier) when explicitly opted in.
+        if self.GEMINI_USE_DEMO_KEY:
+            demo = (self.GEMINI_DEMO_API or "").strip()
+            if demo and "your_gemini_api_key" not in demo.casefold():
+                return demo
+        # 3. Free-tier test key.
+        test_key = (self.GEMINI_TEST_API or "").strip()
+        if test_key and "your_gemini_api_key" not in test_key.casefold():
+            return test_key
+        raise ValueError("Gemini API key must be configured and non-empty")
 
     @property
     def gemini_model(self) -> str:
@@ -123,8 +146,13 @@ class Settings(BaseSettings):
 
     @property
     def gemini_timeout_seconds(self) -> int:
-        """Return the timeout for Gemini."""
+        """Return the generic Gemini timeout (seconds)."""
         return self.GEMINI_TIMEOUT_SECONDS
+
+    @property
+    def gemini_recommendation_timeout_seconds(self) -> float:
+        """Return the dedicated timeout (seconds) for AI-2 recommendation calls."""
+        return self.GEMINI_RECOMMENDATION_TIMEOUT_SECONDS
 
 
 settings = Settings()
