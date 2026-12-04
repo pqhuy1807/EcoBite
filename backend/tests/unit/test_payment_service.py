@@ -533,7 +533,10 @@ class TestPaymentServiceIdempotency:
             "vnp_Amount": "1000000",
             "vnp_ResponseCode": "00",
         }
-        with patch("app.services.payment_service.settings.VNP_HASH_SECRET", "test_secret"):
+        with (
+            patch("app.services.payment_service.settings.VNP_HASH_SECRET", "test_secret"),
+            patch("app.services.payment_service.is_redis_degraded", return_value=False),
+        ):
             params["vnp_SecureHash"] = service._generate_vnpay_hash(params)
 
             result = await service.process_vnpay_ipn(params)
