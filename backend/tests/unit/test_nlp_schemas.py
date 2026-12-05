@@ -14,6 +14,7 @@ from app.schemas.nlp import (
     AllergenRiskLevel,
     DetectionSource,
     EUAllergen,
+    EvidenceVerificationStatus,
     NLPAllergenWarning,
     QuickPostExtractionResponse,
     SurplusDishItem,
@@ -180,3 +181,36 @@ def test_gemini_json_schema_generation():
     assert "pickup_end" in schema["properties"]
     assert "items" in schema["properties"]
     assert schema["properties"]["items"]["type"] == "array"
+
+
+def test_evidence_verification_status_enum_and_backward_compatibility():
+    """Spec 008 (T001): EvidenceVerificationStatus và tương thích ngược NLPAllergenWarning."""
+    expected_statuses = {
+        "VERIFIED_TEXT",
+        "VERIFIED_CATALOG",
+        "DOWNGRADED_TO_INFERRED",
+        "UNVERIFIED_AUDIO",
+        "INFERRED_CULINARY",
+    }
+    assert {s.value for s in EvidenceVerificationStatus} == expected_statuses
+
+    # Backward compatibility: omitting evidence_span & verification_status defaults both to None
+    legacy_warning = NLPAllergenWarning(
+        allergen=EUAllergen.PEANUTS,
+        source=DetectionSource.EXPLICIT,
+        reason="Có đậu phộng",
+    )
+    assert legacy_warning.evidence_span is None
+    assert legacy_warning.verification_status is None
+
+    # Extended payload with evidence_span and verification_status
+    verified_warning = NLPAllergenWarning(
+        allergen=EUAllergen.PEANUTS,
+        risk_level=AllergenRiskLevel.HIGH,
+        source=DetectionSource.EXPLICIT,
+        reason="Chủ quán nhắc trực tiếp có đậu phộng rang",
+        evidence_span="đậu phộng rang",
+        verification_status=EvidenceVerificationStatus.VERIFIED_TEXT,
+    )
+    assert verified_warning.evidence_span == "đậu phộng rang"
+    assert verified_warning.verification_status == EvidenceVerificationStatus.VERIFIED_TEXT.value

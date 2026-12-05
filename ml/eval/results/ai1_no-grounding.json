@@ -1,0 +1,1367 @@
+{
+  "mode": "live",
+  "model": "gemini-3.1-flash-lite",
+  "ablation": "no-grounding",
+  "thinking_budget": 0,
+  "compact_schema": true,
+  "total_cases": 60,
+  "schema_validity_rate": 98.33,
+  "field_extraction_accuracy": 82.94,
+  "menu_grounding_accuracy": 0.0,
+  "false_uuid_rate": 0.0,
+  "allergen_recall": 72.41,
+  "two_tier_source_accuracy": 97.14,
+  "evidence_faithfulness_rate": 100.0,
+  "downgraded_explicit_count": 0,
+  "latency_p50_ms": 2254.0,
+  "latency_p95_ms": 6945.4,
+  "total_prompt_tokens": 50967,
+  "total_output_tokens": 18525,
+  "estimated_cost_usd": 0.01876,
+  "counts": {
+    "valid_cases": "59/60",
+    "fields": "350/422",
+    "menu_grounding": "0/69",
+    "false_uuids": "0/0",
+    "allergen_recall": "105/145",
+    "source_accuracy": "102/105",
+    "evidence_faithfulness": "66/66"
+  },
+  "error_typology": {
+    "TEMPORAL_GROUNDING_ERROR": 0,
+    "CATALOG_FALSE_MATCH": 69,
+    "ENTITY_ATTRIBUTE_MISBINDING": 71,
+    "SOURCE_TIER_CONFUSION": 3,
+    "UNVERIFIED_EXPLICIT_CLAIM": 0,
+    "IMPLICIT_ALLERGEN_OMISSION": 40
+  },
+  "slices": {
+    "adversarial_unlisted": {
+      "total_cases": 12,
+      "field_extraction_accuracy": 92.11,
+      "menu_grounding_accuracy": 0.0,
+      "allergen_recall": 82.35,
+      "two_tier_source_accuracy": 92.86,
+      "evidence_faithfulness_rate": 100.0,
+      "latency_p95_ms": 8134.1
+    },
+    "audio_multimodal": {
+      "total_cases": 3,
+      "field_extraction_accuracy": 73.08,
+      "menu_grounding_accuracy": 0.0,
+      "allergen_recall": 75.0,
+      "two_tier_source_accuracy": 100.0,
+      "evidence_faithfulness_rate": 100.0,
+      "latency_p95_ms": 6015.2
+    },
+    "dialect_slang": {
+      "total_cases": 13,
+      "field_extraction_accuracy": 81.94,
+      "menu_grounding_accuracy": 0.0,
+      "allergen_recall": 59.09,
+      "two_tier_source_accuracy": 92.31,
+      "evidence_faithfulness_rate": 100.0,
+      "latency_p95_ms": 3628.1
+    },
+    "implicit_allergens": {
+      "total_cases": 11,
+      "field_extraction_accuracy": 83.33,
+      "menu_grounding_accuracy": 0.0,
+      "allergen_recall": 80.65,
+      "two_tier_source_accuracy": 96.0,
+      "evidence_faithfulness_rate": 100.0,
+      "latency_p95_ms": 7205.1
+    },
+    "multi_dish_binding": {
+      "total_cases": 11,
+      "field_extraction_accuracy": 79.51,
+      "menu_grounding_accuracy": 0.0,
+      "allergen_recall": 70.59,
+      "two_tier_source_accuracy": 100.0,
+      "evidence_faithfulness_rate": 100.0,
+      "latency_p95_ms": 5676.7
+    },
+    "standard": {
+      "total_cases": 10,
+      "field_extraction_accuracy": 83.33,
+      "menu_grounding_accuracy": 0.0,
+      "allergen_recall": 68.75,
+      "two_tier_source_accuracy": 100.0,
+      "evidence_faithfulness_rate": 100.0,
+      "latency_p95_ms": 6945.4
+    }
+  },
+  "cases": [
+    {
+      "case_id": "AI1-01",
+      "category": "text_single",
+      "slice": "standard",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2163.2,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "0/1",
+      "sources": "0/0",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1,
+        "IMPLICIT_ALLERGEN_OMISSION": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Cơm gà xối mỡ': got None, expected 48000.0",
+        "menu_id mismatch for 'Cơm gà xối mỡ': got None, expected 11111111-1111-4111-8111-000000000004",
+        "MISSED allergen (Soybeans (Đậu nành)) on 'Cơm gà xối mỡ'"
+      ]
+    },
+    {
+      "case_id": "AI1-02",
+      "category": "text_single",
+      "slice": "standard",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2789.9,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Trà sữa trân châu đường đen': got None, expected 35000.0",
+        "menu_id mismatch for 'Trà sữa trân châu đường đen': got None, expected 22222222-2222-4222-8222-000000000003"
+      ]
+    },
+    {
+      "case_id": "AI1-03",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 3210.4,
+      "fields": "8/10",
+      "menu": "0/2",
+      "allergens": "4/4",
+      "sources": "4/4",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 2,
+        "CATALOG_FALSE_MATCH": 2
+      },
+      "notes": [
+        "original_price mismatch for 'Cơm sườn bì chả': got None, expected 45000.0",
+        "menu_id mismatch for 'Cơm sườn bì chả': got None, expected 11111111-1111-4111-8111-000000000001",
+        "original_price mismatch for 'Bún thịt nướng': got None, expected 40000.0",
+        "menu_id mismatch for 'Bún thịt nướng': got None, expected 11111111-1111-4111-8111-000000000002"
+      ]
+    },
+    {
+      "case_id": "AI1-04",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2242.5,
+      "fields": "11/14",
+      "menu": "0/3",
+      "allergens": "6/7",
+      "sources": "6/6",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 3,
+        "CATALOG_FALSE_MATCH": 3,
+        "IMPLICIT_ALLERGEN_OMISSION": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Bánh mì thịt chả': got None, expected 30000.0",
+        "menu_id mismatch for 'Bánh mì thịt chả': got None, expected 22222222-2222-4222-8222-000000000001",
+        "original_price mismatch for 'Bánh bông lan trứng muối': got None, expected 65000.0",
+        "menu_id mismatch for 'Bánh bông lan trứng muối': got None, expected 22222222-2222-4222-8222-000000000002",
+        "MISSED allergen (Milk/Dairy (Sữa)) on 'Bánh bông lan trứng muối'",
+        "original_price mismatch for 'Bánh flan caramel': got None, expected 25000.0",
+        "menu_id mismatch for 'Bánh flan caramel': got None, expected 22222222-2222-4222-8222-000000000004"
+      ]
+    },
+    {
+      "case_id": "AI1-05",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1914.3,
+      "fields": "8/10",
+      "menu": "0/2",
+      "allergens": "3/3",
+      "sources": "3/3",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 2,
+        "CATALOG_FALSE_MATCH": 2
+      },
+      "notes": [
+        "original_price mismatch for 'Phở bò tái nạm': got None, expected 55000.0",
+        "menu_id mismatch for 'Phở bò tái nạm': got None, expected 11111111-1111-4111-8111-000000000003",
+        "original_price mismatch for 'Gỏi cuốn tôm thịt': got None, expected 30000.0",
+        "menu_id mismatch for 'Gỏi cuốn tôm thịt': got None, expected 11111111-1111-4111-8111-000000000006"
+      ]
+    },
+    {
+      "case_id": "AI1-06",
+      "category": "slang_price",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1693.8,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "0/2",
+      "sources": "0/0",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1,
+        "IMPLICIT_ALLERGEN_OMISSION": 2
+      },
+      "notes": [
+        "original_price mismatch for 'Xôi mặn thập cẩm': got None, expected 35000.0",
+        "menu_id mismatch for 'Xôi mặn thập cẩm': got None, expected 22222222-2222-4222-8222-000000000005",
+        "MISSED allergen (Eggs (Trứng)) on 'Xôi mặn thập cẩm'",
+        "MISSED allergen (Soybeans (Đậu nành)) on 'Xôi mặn thập cẩm'"
+      ]
+    },
+    {
+      "case_id": "AI1-07",
+      "category": "slang_price",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1515.4,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "2/2",
+      "sources": "2/2",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Cơm sườn bì chả': got None, expected 45000.0",
+        "menu_id mismatch for 'Cơm sườn bì chả': got None, expected 11111111-1111-4111-8111-000000000001"
+      ]
+    },
+    {
+      "case_id": "AI1-08",
+      "category": "slang_price",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2921.1,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "0/2",
+      "sources": "0/0",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1,
+        "IMPLICIT_ALLERGEN_OMISSION": 2
+      },
+      "notes": [
+        "original_price mismatch for 'Bún đậu mắm tôm': got None, expected 50000.0",
+        "menu_id mismatch for 'Bún đậu mắm tôm': got None, expected 11111111-1111-4111-8111-000000000005",
+        "MISSED allergen (Soybeans (Đậu nành)) on 'Bún đậu mắm tôm'",
+        "MISSED allergen (Crustaceans (Tôm/Cua)) on 'Bún đậu mắm tôm'"
+      ]
+    },
+    {
+      "case_id": "AI1-09",
+      "category": "relative_time",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2030.1,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "2/2",
+      "sources": "2/2",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Bánh mì thịt chả': got None, expected 30000.0",
+        "menu_id mismatch for 'Bánh mì thịt chả': got None, expected 22222222-2222-4222-8222-000000000001"
+      ]
+    },
+    {
+      "case_id": "AI1-10",
+      "category": "relative_time",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1781.7,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Phở bò tái nạm': got None, expected 55000.0",
+        "menu_id mismatch for 'Phở bò tái nạm': got None, expected 11111111-1111-4111-8111-000000000003"
+      ]
+    },
+    {
+      "case_id": "AI1-11",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2454.4,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "0/2",
+      "sources": "0/0",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1,
+        "IMPLICIT_ALLERGEN_OMISSION": 2
+      },
+      "notes": [
+        "original_price mismatch for 'Bún đậu mắm tôm': got None, expected 50000.0",
+        "menu_id mismatch for 'Bún đậu mắm tôm': got None, expected 11111111-1111-4111-8111-000000000005",
+        "MISSED allergen (Soybeans (Đậu nành)) on 'Bún đậu mắm tôm'",
+        "MISSED allergen (Crustaceans (Tôm/Cua)) on 'Bún đậu mắm tôm'"
+      ]
+    },
+    {
+      "case_id": "AI1-12",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1901.8,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "4/5",
+      "sources": "4/4",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1,
+        "IMPLICIT_ALLERGEN_OMISSION": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Bánh bông lan trứng muối': got None, expected 65000.0",
+        "menu_id mismatch for 'Bánh bông lan trứng muối': got None, expected 22222222-2222-4222-8222-000000000002",
+        "MISSED allergen (Milk/Dairy (Sữa)) on 'Bánh bông lan trứng muối'"
+      ]
+    },
+    {
+      "case_id": "AI1-13",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1863.1,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "3/3",
+      "sources": "3/3",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Bánh mì thịt chả': got None, expected 30000.0",
+        "menu_id mismatch for 'Bánh mì thịt chả': got None, expected 22222222-2222-4222-8222-000000000001"
+      ]
+    },
+    {
+      "case_id": "AI1-14",
+      "category": "out_of_menu",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2942.5,
+      "fields": "6/6",
+      "menu": "0/0",
+      "allergens": "2/2",
+      "sources": "1/2",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Cereals containing gluten (Bột mì/Bánh mì)): got EXPLICIT, expected INFERRED"
+      ]
+    },
+    {
+      "case_id": "AI1-15",
+      "category": "out_of_menu",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1873.2,
+      "fields": "6/6",
+      "menu": "0/0",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-16",
+      "category": "ambiguous_qty",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1537.7,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "2/2",
+      "sources": "2/2",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Bánh mì thịt chả': got None, expected 30000.0",
+        "menu_id mismatch for 'Bánh mì thịt chả': got None, expected 22222222-2222-4222-8222-000000000001"
+      ]
+    },
+    {
+      "case_id": "AI1-17",
+      "category": "ambiguous_qty",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2303.5,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "2/2",
+      "sources": "2/2",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Cơm sườn bì chả': got None, expected 45000.0",
+        "menu_id mismatch for 'Cơm sườn bì chả': got None, expected 11111111-1111-4111-8111-000000000001"
+      ]
+    },
+    {
+      "case_id": "AI1-18",
+      "category": "audio_clip",
+      "slice": "audio_multimodal",
+      "input_mode": "audio",
+      "schema_valid": true,
+      "latency_ms": 4207.3,
+      "fields": "7/10",
+      "menu": "0/2",
+      "allergens": "3/4",
+      "sources": "3/3",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 3,
+        "CATALOG_FALSE_MATCH": 2,
+        "IMPLICIT_ALLERGEN_OMISSION": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Cơm sườn bì chả': got None, expected 45000.0",
+        "override_price mismatch for 'Cơm sườn bì chả': got 20000.0, expected None",
+        "menu_id mismatch for 'Cơm sườn bì chả': got None, expected 11111111-1111-4111-8111-000000000001",
+        "original_price mismatch for 'Bún thịt nướng': got None, expected 40000.0",
+        "menu_id mismatch for 'Bún thịt nướng': got None, expected 11111111-1111-4111-8111-000000000002",
+        "MISSED allergen (Fish (Cá/Nước mắm)) on 'Bún thịt nướng'"
+      ]
+    },
+    {
+      "case_id": "AI1-19",
+      "category": "audio_clip",
+      "slice": "audio_multimodal",
+      "input_mode": "audio",
+      "schema_valid": true,
+      "latency_ms": 6015.2,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "2/2",
+      "sources": "2/2",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Bánh mì thịt chả': got None, expected 30000.0",
+        "menu_id mismatch for 'Bánh mì thịt chả': got None, expected 22222222-2222-4222-8222-000000000001"
+      ]
+    },
+    {
+      "case_id": "AI1-20",
+      "category": "audio_clip",
+      "slice": "audio_multimodal",
+      "input_mode": "audio+text",
+      "schema_valid": true,
+      "latency_ms": 5778.4,
+      "fields": "7/10",
+      "menu": "0/2",
+      "allergens": "1/2",
+      "sources": "1/1",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 2,
+        "CATALOG_FALSE_MATCH": 2,
+        "IMPLICIT_ALLERGEN_OMISSION": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Phở bò tái nạm': got None, expected 55000.0",
+        "menu_id mismatch for 'Phở bò tái nạm': got None, expected 11111111-1111-4111-8111-000000000003",
+        "MISSED allergen (Fish (Cá/Nước mắm)) on 'Phở bò tái nạm'",
+        "dish_name mismatch: got 'trà sữa chân trâu', expected 'Trà sữa trân châu đường đen'",
+        "original_price mismatch for 'Trà sữa trân châu đường đen': got None, expected 35000.0",
+        "menu_id mismatch for 'Trà sữa trân châu đường đen': got None, expected 22222222-2222-4222-8222-000000000003"
+      ]
+    },
+    {
+      "case_id": "AI1-21",
+      "category": "text_single",
+      "slice": "standard",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2143.1,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "1/2",
+      "sources": "1/1",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1,
+        "IMPLICIT_ALLERGEN_OMISSION": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Phở bò tái nạm': got None, expected 55000.0",
+        "menu_id mismatch for 'Phở bò tái nạm': got None, expected 11111111-1111-4111-8111-000000000003",
+        "MISSED allergen (Soybeans (Đậu nành)) on 'Phở bò tái nạm'"
+      ]
+    },
+    {
+      "case_id": "AI1-22",
+      "category": "text_single",
+      "slice": "standard",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2450.8,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "1/2",
+      "sources": "1/1",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1,
+        "IMPLICIT_ALLERGEN_OMISSION": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Bánh mì thịt nguội pate': got None, expected 25000.0",
+        "menu_id mismatch for 'Bánh mì thịt nguội pate': got None, expected 22222222-2222-4222-8222-000000000001",
+        "MISSED allergen (Eggs (Trứng)) on 'Bánh mì thịt nguội pate'"
+      ]
+    },
+    {
+      "case_id": "AI1-23",
+      "category": "text_single",
+      "slice": "standard",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1386.8,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Cơm chay thập cẩm đậu hũ': got None, expected 38000.0",
+        "menu_id mismatch for 'Cơm chay thập cẩm đậu hũ': got None, expected 33333333-3333-4333-8333-000000000001"
+      ]
+    },
+    {
+      "case_id": "AI1-24",
+      "category": "text_single",
+      "slice": "standard",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1650.8,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "2/3",
+      "sources": "2/2",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1,
+        "IMPLICIT_ALLERGEN_OMISSION": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Bánh sừng bò bơ Pháp': got None, expected 32000.0",
+        "menu_id mismatch for 'Bánh sừng bò bơ Pháp': got None, expected 22222222-2222-4222-8222-000000000002",
+        "MISSED allergen (Eggs (Trứng)) on 'Bánh sừng bò bơ Pháp'"
+      ]
+    },
+    {
+      "case_id": "AI1-25",
+      "category": "text_single",
+      "slice": "standard",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1402.5,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "2/2",
+      "sources": "2/2",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Bánh flan caramel': got None, expected 25000.0",
+        "menu_id mismatch for 'Bánh flan caramel': got None, expected 22222222-2222-4222-8222-000000000004"
+      ]
+    },
+    {
+      "case_id": "AI1-26",
+      "category": "text_single",
+      "slice": "standard",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2393.8,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "0/1",
+      "sources": "0/0",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1,
+        "IMPLICIT_ALLERGEN_OMISSION": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Bún bò Huế đặc biệt': got None, expected 50000.0",
+        "menu_id mismatch for 'Bún bò Huế đặc biệt': got None, expected 11111111-1111-4111-8111-000000000005",
+        "MISSED allergen (Crustaceans (Tôm/Cua)) on 'Bún bò Huế đặc biệt'"
+      ]
+    },
+    {
+      "case_id": "AI1-27",
+      "category": "text_single",
+      "slice": "standard",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 6945.4,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Sữa hạt điều hạnh nhân': got None, expected 36000.0",
+        "menu_id mismatch for 'Sữa hạt điều hạnh nhân': got None, expected 44444444-4444-4444-8444-000000000005"
+      ]
+    },
+    {
+      "case_id": "AI1-28",
+      "category": "text_single",
+      "slice": "standard",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1996.3,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "2/2",
+      "sources": "2/2",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Bánh bao mè đen nhân đậu': got None, expected 22000.0",
+        "menu_id mismatch for 'Bánh bao mè đen nhân đậu': got None, expected 44444444-4444-4444-8444-000000000004"
+      ]
+    },
+    {
+      "case_id": "AI1-29",
+      "category": "slang_price",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1464.8,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "1/2",
+      "sources": "1/1",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1,
+        "IMPLICIT_ALLERGEN_OMISSION": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Bánh mì thịt nguội pate': got None, expected 25000.0",
+        "menu_id mismatch for 'Bánh mì thịt nguội pate': got None, expected 22222222-2222-4222-8222-000000000001",
+        "MISSED allergen (Eggs (Trứng)) on 'Bánh mì thịt nguội pate'"
+      ]
+    },
+    {
+      "case_id": "AI1-30",
+      "category": "slang_price",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 3628.1,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "2/2",
+      "sources": "1/2",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1,
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Cơm sườn bì chả': got None, expected 45000.0",
+        "menu_id mismatch for 'Cơm sườn bì chả': got None, expected 11111111-1111-4111-8111-000000000001",
+        "allergen source mismatch (Eggs (Trứng)): got EXPLICIT, expected INFERRED"
+      ]
+    },
+    {
+      "case_id": "AI1-31",
+      "category": "slang_price",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1636.6,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "0/2",
+      "sources": "0/0",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1,
+        "IMPLICIT_ALLERGEN_OMISSION": 2
+      },
+      "notes": [
+        "original_price mismatch for 'Bún đậu mắm tôm': got None, expected 55000.0",
+        "menu_id mismatch for 'Bún đậu mắm tôm': got None, expected 33333333-3333-4333-8333-000000000003",
+        "MISSED allergen (Crustaceans (Tôm/Cua)) on 'Bún đậu mắm tôm'",
+        "MISSED allergen (Soybeans (Đậu nành)) on 'Bún đậu mắm tôm'"
+      ]
+    },
+    {
+      "case_id": "AI1-32",
+      "category": "relative_time",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2832.6,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Trà sữa trân châu đường đen': got None, expected 35000.0",
+        "menu_id mismatch for 'Trà sữa trân châu đường đen': got None, expected 22222222-2222-4222-8222-000000000003"
+      ]
+    },
+    {
+      "case_id": "AI1-33",
+      "category": "slang_price",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2698.8,
+      "fields": "4/6",
+      "menu": "0/1",
+      "allergens": "2/3",
+      "sources": "2/2",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 2,
+        "CATALOG_FALSE_MATCH": 1,
+        "IMPLICIT_ALLERGEN_OMISSION": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Bánh bông lan trứng muối': got None, expected 65000.0",
+        "override_price mismatch for 'Bánh bông lan trứng muối': got 30000.0, expected 35000.0",
+        "menu_id mismatch for 'Bánh bông lan trứng muối': got None, expected 33333333-3333-4333-8333-000000000004",
+        "MISSED allergen (Milk/Dairy (Sữa)) on 'Bánh bông lan trứng muối'"
+      ]
+    },
+    {
+      "case_id": "AI1-34",
+      "category": "relative_time",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": false,
+      "latency_ms": 3167.4,
+      "fields": "0/0",
+      "menu": "0/0",
+      "allergens": "0/0",
+      "sources": "0/0",
+      "error_tags": {},
+      "notes": [
+        "QuickPostUnavailableError: Khung giờ nhận món AI bóc tách không hợp lệ. Vui lòng thử lại hoặc nhập món thủ công."
+      ]
+    },
+    {
+      "case_id": "AI1-35",
+      "category": "slang_price",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2816.3,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "1/2",
+      "sources": "1/1",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1,
+        "IMPLICIT_ALLERGEN_OMISSION": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Phở bò tái nạm': got None, expected 55000.0",
+        "menu_id mismatch for 'Phở bò tái nạm': got None, expected 11111111-1111-4111-8111-000000000003",
+        "MISSED allergen (Soybeans (Đậu nành)) on 'Phở bò tái nạm'"
+      ]
+    },
+    {
+      "case_id": "AI1-36",
+      "category": "relative_time",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1648.7,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Ốc len xào dừa': got None, expected 60000.0",
+        "menu_id mismatch for 'Ốc len xào dừa': got None, expected 44444444-4444-4444-8444-000000000006"
+      ]
+    },
+    {
+      "case_id": "AI1-37",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2325.2,
+      "fields": "8/10",
+      "menu": "0/2",
+      "allergens": "1/3",
+      "sources": "1/1",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 2,
+        "CATALOG_FALSE_MATCH": 2,
+        "IMPLICIT_ALLERGEN_OMISSION": 2
+      },
+      "notes": [
+        "original_price mismatch for 'Cơm gà xối mỡ': got None, expected 48000.0",
+        "menu_id mismatch for 'Cơm gà xối mỡ': got None, expected 11111111-1111-4111-8111-000000000004",
+        "MISSED allergen (Soybeans (Đậu nành)) on 'Cơm gà xối mỡ'",
+        "original_price mismatch for 'Phở bò tái nạm': got None, expected 55000.0",
+        "menu_id mismatch for 'Phở bò tái nạm': got None, expected 11111111-1111-4111-8111-000000000003",
+        "MISSED allergen (Soybeans (Đậu nành)) on 'Phở bò tái nạm'"
+      ]
+    },
+    {
+      "case_id": "AI1-38",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 3742.0,
+      "fields": "8/10",
+      "menu": "0/2",
+      "allergens": "3/5",
+      "sources": "3/3",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 2,
+        "CATALOG_FALSE_MATCH": 2,
+        "IMPLICIT_ALLERGEN_OMISSION": 2
+      },
+      "notes": [
+        "original_price mismatch for 'Bánh mì thịt nguội pate': got None, expected 25000.0",
+        "menu_id mismatch for 'Bánh mì thịt nguội pate': got None, expected 22222222-2222-4222-8222-000000000001",
+        "MISSED allergen (Eggs (Trứng)) on 'Bánh mì thịt nguội pate'",
+        "original_price mismatch for 'Bánh sừng bò bơ Pháp': got None, expected 32000.0",
+        "menu_id mismatch for 'Bánh sừng bò bơ Pháp': got None, expected 22222222-2222-4222-8222-000000000002",
+        "MISSED allergen (Eggs (Trứng)) on 'Bánh sừng bò bơ Pháp'"
+      ]
+    },
+    {
+      "case_id": "AI1-39",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 5117.5,
+      "fields": "11/14",
+      "menu": "0/3",
+      "allergens": "5/5",
+      "sources": "5/5",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 3,
+        "CATALOG_FALSE_MATCH": 3
+      },
+      "notes": [
+        "original_price mismatch for 'Cơm sườn bì chả': got None, expected 45000.0",
+        "menu_id mismatch for 'Cơm sườn bì chả': got None, expected 11111111-1111-4111-8111-000000000001",
+        "original_price mismatch for 'Bún thịt nướng': got None, expected 40000.0",
+        "menu_id mismatch for 'Bún thịt nướng': got None, expected 11111111-1111-4111-8111-000000000002",
+        "original_price mismatch for 'Cơm chay thập cẩm đậu hũ': got None, expected 38000.0",
+        "menu_id mismatch for 'Cơm chay thập cẩm đậu hũ': got None, expected 33333333-3333-4333-8333-000000000001"
+      ]
+    },
+    {
+      "case_id": "AI1-40",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1878.1,
+      "fields": "8/10",
+      "menu": "0/2",
+      "allergens": "3/3",
+      "sources": "3/3",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 2,
+        "CATALOG_FALSE_MATCH": 2
+      },
+      "notes": [
+        "original_price mismatch for 'Trà sữa trân châu đường đen': got None, expected 35000.0",
+        "menu_id mismatch for 'Trà sữa trân châu đường đen': got None, expected 22222222-2222-4222-8222-000000000003",
+        "original_price mismatch for 'Bánh flan caramel': got None, expected 25000.0",
+        "menu_id mismatch for 'Bánh flan caramel': got None, expected 22222222-2222-4222-8222-000000000004"
+      ]
+    },
+    {
+      "case_id": "AI1-41",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 3977.2,
+      "fields": "8/10",
+      "menu": "0/2",
+      "allergens": "3/6",
+      "sources": "3/3",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 2,
+        "CATALOG_FALSE_MATCH": 2,
+        "IMPLICIT_ALLERGEN_OMISSION": 3
+      },
+      "notes": [
+        "original_price mismatch for 'Súp cua trứng bắc thảo': got None, expected 35000.0",
+        "menu_id mismatch for 'Súp cua trứng bắc thảo': got None, expected 44444444-4444-4444-8444-000000000002",
+        "MISSED allergen (Sesame (Mè/Vừng)) on 'Súp cua trứng bắc thảo'",
+        "original_price mismatch for 'Gỏi cuốn tôm thịt': got None, expected 30000.0",
+        "menu_id mismatch for 'Gỏi cuốn tôm thịt': got None, expected 33333333-3333-4333-8333-000000000002",
+        "MISSED allergen (Soybeans (Đậu nành)) on 'Gỏi cuốn tôm thịt'",
+        "MISSED allergen (Peanuts (Đậu phộng)) on 'Gỏi cuốn tôm thịt'"
+      ]
+    },
+    {
+      "case_id": "AI1-42",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 5676.7,
+      "fields": "8/10",
+      "menu": "0/2",
+      "allergens": "2/5",
+      "sources": "2/2",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 2,
+        "CATALOG_FALSE_MATCH": 2,
+        "IMPLICIT_ALLERGEN_OMISSION": 3
+      },
+      "notes": [
+        "original_price mismatch for 'Bún bò Huế đặc biệt': got None, expected 50000.0",
+        "menu_id mismatch for 'Bún bò Huế đặc biệt': got None, expected 11111111-1111-4111-8111-000000000005",
+        "MISSED allergen (Crustaceans (Tôm/Cua)) on 'Bún bò Huế đặc biệt'",
+        "original_price mismatch for 'Mì Quảng tôm thịt trứng cút': got None, expected 45000.0",
+        "menu_id mismatch for 'Mì Quảng tôm thịt trứng cút': got None, expected 44444444-4444-4444-8444-000000000001",
+        "MISSED allergen (Peanuts (Đậu phộng)) on 'Mì Quảng tôm thịt trứng cút'",
+        "MISSED allergen (Sesame (Mè/Vừng)) on 'Mì Quảng tôm thịt trứng cút'"
+      ]
+    },
+    {
+      "case_id": "AI1-43",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2915.6,
+      "fields": "11/14",
+      "menu": "0/3",
+      "allergens": "4/6",
+      "sources": "4/4",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 3,
+        "CATALOG_FALSE_MATCH": 3,
+        "IMPLICIT_ALLERGEN_OMISSION": 2
+      },
+      "notes": [
+        "original_price mismatch for 'Bánh bao mè đen nhân đậu': got None, expected 22000.0",
+        "menu_id mismatch for 'Bánh bao mè đen nhân đậu': got None, expected 44444444-4444-4444-8444-000000000004",
+        "MISSED allergen (Cereals containing gluten (Bột mì/Bánh mì)) on 'Bánh bao mè đen nhân đậu'",
+        "original_price mismatch for 'Bánh bông lan trứng muối': got None, expected 65000.0",
+        "menu_id mismatch for 'Bánh bông lan trứng muối': got None, expected 33333333-3333-4333-8333-000000000004",
+        "MISSED allergen (Milk/Dairy (Sữa)) on 'Bánh bông lan trứng muối'",
+        "original_price mismatch for 'Sữa hạt điều hạnh nhân': got None, expected 36000.0",
+        "menu_id mismatch for 'Sữa hạt điều hạnh nhân': got None, expected 44444444-4444-4444-8444-000000000005"
+      ]
+    },
+    {
+      "case_id": "AI1-44",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2254.0,
+      "fields": "8/10",
+      "menu": "0/2",
+      "allergens": "2/4",
+      "sources": "2/2",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 2,
+        "CATALOG_FALSE_MATCH": 2,
+        "IMPLICIT_ALLERGEN_OMISSION": 2
+      },
+      "notes": [
+        "original_price mismatch for 'Salad cá ngừ sốt mù tạt mật ong': got None, expected 52000.0",
+        "menu_id mismatch for 'Salad cá ngừ sốt mù tạt mật ong': got None, expected 44444444-4444-4444-8444-000000000003",
+        "MISSED allergen (Fish (Cá/Nước mắm)) on 'Salad cá ngừ sốt mù tạt mật ong'",
+        "MISSED allergen (Celery (Cần tây)) on 'Salad cá ngừ sốt mù tạt mật ong'",
+        "original_price mismatch for 'Ốc len xào dừa': got None, expected 60000.0",
+        "menu_id mismatch for 'Ốc len xào dừa': got None, expected 44444444-4444-4444-8444-000000000006"
+      ]
+    },
+    {
+      "case_id": "AI1-45",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2417.3,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "3/3",
+      "sources": "3/3",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Salad cá ngừ sốt mù tạt mật ong': got None, expected 52000.0",
+        "menu_id mismatch for 'Salad cá ngừ sốt mù tạt mật ong': got None, expected 44444444-4444-4444-8444-000000000003"
+      ]
+    },
+    {
+      "case_id": "AI1-46",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2415.3,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "2/3",
+      "sources": "2/2",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1,
+        "IMPLICIT_ALLERGEN_OMISSION": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Gỏi cuốn tôm thịt': got None, expected 30000.0",
+        "menu_id mismatch for 'Gỏi cuốn tôm thịt': got None, expected 33333333-3333-4333-8333-000000000002",
+        "MISSED allergen (Soybeans (Đậu nành)) on 'Gỏi cuốn tôm thịt'"
+      ]
+    },
+    {
+      "case_id": "AI1-47",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1716.5,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "3/3",
+      "sources": "3/3",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Bánh bông lan trứng muối': got None, expected 65000.0",
+        "menu_id mismatch for 'Bánh bông lan trứng muối': got None, expected 33333333-3333-4333-8333-000000000004"
+      ]
+    },
+    {
+      "case_id": "AI1-48",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2915.4,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "1/2",
+      "sources": "1/1",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1,
+        "IMPLICIT_ALLERGEN_OMISSION": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Bún đậu mắm tôm': got None, expected 55000.0",
+        "menu_id mismatch for 'Bún đậu mắm tôm': got None, expected 33333333-3333-4333-8333-000000000003",
+        "MISSED allergen (Soybeans (Đậu nành)) on 'Bún đậu mắm tôm'"
+      ]
+    },
+    {
+      "case_id": "AI1-49",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1913.4,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "4/4",
+      "sources": "4/4",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Mì Quảng tôm thịt trứng cút': got None, expected 45000.0",
+        "menu_id mismatch for 'Mì Quảng tôm thịt trứng cút': got None, expected 44444444-4444-4444-8444-000000000001"
+      ]
+    },
+    {
+      "case_id": "AI1-50",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1904.3,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "2/3",
+      "sources": "1/2",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1,
+        "SOURCE_TIER_CONFUSION": 1,
+        "IMPLICIT_ALLERGEN_OMISSION": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Súp cua trứng bắc thảo': got None, expected 35000.0",
+        "menu_id mismatch for 'Súp cua trứng bắc thảo': got None, expected 44444444-4444-4444-8444-000000000002",
+        "allergen source mismatch (Eggs (Trứng)): got INFERRED, expected EXPLICIT",
+        "MISSED allergen (Sesame (Mè/Vừng)) on 'Súp cua trứng bắc thảo'"
+      ]
+    },
+    {
+      "case_id": "AI1-51",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 5853.5,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "2/2",
+      "sources": "2/2",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Cơm sườn bì chả': got None, expected 45000.0",
+        "menu_id mismatch for 'Cơm sườn bì chả': got None, expected 11111111-1111-4111-8111-000000000001"
+      ]
+    },
+    {
+      "case_id": "AI1-52",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 7205.1,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Ốc len xào dừa': got None, expected 60000.0",
+        "menu_id mismatch for 'Ốc len xào dừa': got None, expected 44444444-4444-4444-8444-000000000006"
+      ]
+    },
+    {
+      "case_id": "AI1-53",
+      "category": "out_of_menu",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 8134.1,
+      "fields": "6/6",
+      "menu": "0/0",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-54",
+      "category": "out_of_menu",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1982.2,
+      "fields": "9/10",
+      "menu": "0/1",
+      "allergens": "0/1",
+      "sources": "0/0",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1,
+        "IMPLICIT_ALLERGEN_OMISSION": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Cơm gà xối mỡ': got None, expected 48000.0",
+        "menu_id mismatch for 'Cơm gà xối mỡ': got None, expected 11111111-1111-4111-8111-000000000004",
+        "MISSED allergen (Soybeans (Đậu nành)) on 'Cơm gà xối mỡ'"
+      ]
+    },
+    {
+      "case_id": "AI1-55",
+      "category": "ambiguous_qty",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1632.2,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "1/2",
+      "sources": "1/1",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1,
+        "IMPLICIT_ALLERGEN_OMISSION": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Bánh mì thịt nguội pate': got None, expected 25000.0",
+        "menu_id mismatch for 'Bánh mì thịt nguội pate': got None, expected 22222222-2222-4222-8222-000000000001",
+        "MISSED allergen (Eggs (Trứng)) on 'Bánh mì thịt nguội pate'"
+      ]
+    },
+    {
+      "case_id": "AI1-56",
+      "category": "ambiguous_qty",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1482.5,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Cơm chay thập cẩm đậu hũ': got None, expected 38000.0",
+        "menu_id mismatch for 'Cơm chay thập cẩm đậu hũ': got None, expected 33333333-3333-4333-8333-000000000001"
+      ]
+    },
+    {
+      "case_id": "AI1-57",
+      "category": "out_of_menu",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1945.6,
+      "fields": "6/6",
+      "menu": "0/0",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-58",
+      "category": "out_of_menu",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1796.1,
+      "fields": "6/6",
+      "menu": "0/0",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-59",
+      "category": "text_single",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 3291.0,
+      "fields": "5/6",
+      "menu": "0/1",
+      "allergens": "1/2",
+      "sources": "1/1",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "CATALOG_FALSE_MATCH": 1,
+        "IMPLICIT_ALLERGEN_OMISSION": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Phở bò tái nạm': got None, expected 55000.0",
+        "menu_id mismatch for 'Phở bò tái nạm': got None, expected 11111111-1111-4111-8111-000000000003",
+        "MISSED allergen (Soybeans (Đậu nành)) on 'Phở bò tái nạm'"
+      ]
+    },
+    {
+      "case_id": "AI1-60",
+      "category": "out_of_menu",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1613.5,
+      "fields": "6/6",
+      "menu": "0/0",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {},
+      "notes": []
+    }
+  ]
+}

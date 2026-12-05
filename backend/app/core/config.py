@@ -5,10 +5,25 @@ environment variables / the local `.env` file so that no secret is ever
 hard-coded into the source tree (AGENTS.md guardrail #1).
 """
 
-from typing import Literal
+import json
+from typing import Any, Literal
 
 from pydantic import Field, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic.fields import FieldInfo
+from pydantic_settings import BaseSettings, DotEnvSettingsSource, SettingsConfigDict
+from pydantic_settings.sources import PydanticBaseSettingsSource
+
+
+class _LenientDotEnvSettingsSource(DotEnvSettingsSource):
+    """Allow comma-separated strings (e.g. ``CORS_ORIGINS``) in ``.env`` files."""
+
+    def decode_complex_value(self, field_name: str, field: FieldInfo, value: Any) -> Any:
+        try:
+            return super().decode_complex_value(field_name, field, value)
+        except json.JSONDecodeError:
+            if field_name == "CORS_ORIGINS" and isinstance(value, str):
+                return value
+            raise
 
 
 class Settings(BaseSettings):
@@ -75,13 +90,48 @@ class Settings(BaseSettings):
     GEMINI_RECOMMENDATION_TIMEOUT_SECONDS: float = Field(default=2.0, gt=0)
     # Flag for using demo key
     GEMINI_USE_DEMO_KEY: bool = False
+    # Spec 008: Thinking budget for Quick-Post extraction (0 disables thinking for P95 < 3s;
+    # empty/None falls back to model default).
+    GEMINI_QUICK_POST_THINKING_BUDGET: int | None = Field(default=0, ge=0)
+
+    @field_validator("GEMINI_QUICK_POST_THINKING_BUDGET", mode="before")
+    @classmethod
+    def parse_optional_thinking_budget(cls, value: object) -> object:
+        """Allow blank env value to mean None (model default thinking behavior)."""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        lenient_dotenv: PydanticBaseSettingsSource = (
+            _LenientDotEnvSettingsSource(
+                settings_cls,
+                env_file=dotenv_settings.env_file,
+                env_file_encoding=dotenv_settings.env_file_encoding,
+                case_sensitive=dotenv_settings.case_sensitive,
+            )
+            if isinstance(dotenv_settings, DotEnvSettingsSource)
+            else dotenv_settings
+        )
+        return (init_settings, env_settings, lenient_dotenv, file_secret_settings)
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
     def parse_cors_origins(cls, value: object) -> object:
-        """Split 'http://a,http://b' style strings into a list of origins."""
+        """Accept either a JSON array string or 'http://a,http://b' comma-separated string."""
         if isinstance(value, str):
-            return [origin.strip() for origin in value.split(",") if origin.strip()]
+            stripped = value.strip()
+            if stripped.startswith("["):
+                return json.loads(stripped)
+            return [origin.strip() for origin in stripped.split(",") if origin.strip()]
         return value
 
     @model_validator(mode="after")

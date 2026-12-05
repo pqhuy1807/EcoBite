@@ -1,0 +1,1099 @@
+{
+  "mode": "live",
+  "model": "gemini-3.1-flash-lite",
+  "ablation": "v1-prompt",
+  "thinking_budget": null,
+  "compact_schema": false,
+  "total_cases": 60,
+  "schema_validity_rate": 96.67,
+  "field_extraction_accuracy": 99.04,
+  "menu_grounding_accuracy": 98.53,
+  "false_uuid_rate": 0.0,
+  "allergen_recall": 99.31,
+  "two_tier_source_accuracy": 68.53,
+  "evidence_faithfulness_rate": 100.0,
+  "downgraded_explicit_count": 0,
+  "latency_p50_ms": 2091.4,
+  "latency_p95_ms": 4670.8,
+  "total_prompt_tokens": 52176,
+  "total_output_tokens": 23547,
+  "estimated_cost_usd": 0.021955,
+  "counts": {
+    "valid_cases": "58/60",
+    "fields": "412/416",
+    "menu_grounding": "67/68",
+    "false_uuids": "0/67",
+    "allergen_recall": "143/144",
+    "source_accuracy": "98/143",
+    "evidence_faithfulness": "0/0"
+  },
+  "error_typology": {
+    "TEMPORAL_GROUNDING_ERROR": 0,
+    "CATALOG_FALSE_MATCH": 1,
+    "ENTITY_ATTRIBUTE_MISBINDING": 4,
+    "SOURCE_TIER_CONFUSION": 45,
+    "UNVERIFIED_EXPLICIT_CLAIM": 0,
+    "IMPLICIT_ALLERGEN_OMISSION": 1
+  },
+  "slices": {
+    "adversarial_unlisted": {
+      "total_cases": 12,
+      "field_extraction_accuracy": 98.68,
+      "menu_grounding_accuracy": 100.0,
+      "allergen_recall": 100.0,
+      "two_tier_source_accuracy": 76.47,
+      "evidence_faithfulness_rate": 100.0,
+      "latency_p95_ms": 3322.6
+    },
+    "audio_multimodal": {
+      "total_cases": 3,
+      "field_extraction_accuracy": 92.31,
+      "menu_grounding_accuracy": 80.0,
+      "allergen_recall": 87.5,
+      "two_tier_source_accuracy": 85.71,
+      "evidence_faithfulness_rate": 100.0,
+      "latency_p95_ms": 3197.7
+    },
+    "dialect_slang": {
+      "total_cases": 13,
+      "field_extraction_accuracy": 98.48,
+      "menu_grounding_accuracy": 100.0,
+      "allergen_recall": 100.0,
+      "two_tier_source_accuracy": 76.19,
+      "evidence_faithfulness_rate": 100.0,
+      "latency_p95_ms": 4670.8
+    },
+    "implicit_allergens": {
+      "total_cases": 11,
+      "field_extraction_accuracy": 100.0,
+      "menu_grounding_accuracy": 100.0,
+      "allergen_recall": 100.0,
+      "two_tier_source_accuracy": 54.84,
+      "evidence_faithfulness_rate": 100.0,
+      "latency_p95_ms": 2722.7
+    },
+    "multi_dish_binding": {
+      "total_cases": 11,
+      "field_extraction_accuracy": 100.0,
+      "menu_grounding_accuracy": 100.0,
+      "allergen_recall": 100.0,
+      "two_tier_source_accuracy": 68.63,
+      "evidence_faithfulness_rate": 100.0,
+      "latency_p95_ms": 6197.8
+    },
+    "standard": {
+      "total_cases": 10,
+      "field_extraction_accuracy": 100.0,
+      "menu_grounding_accuracy": 100.0,
+      "allergen_recall": 100.0,
+      "two_tier_source_accuracy": 68.75,
+      "evidence_faithfulness_rate": 100.0,
+      "latency_p95_ms": 2269.8
+    }
+  },
+  "cases": [
+    {
+      "case_id": "AI1-01",
+      "category": "text_single",
+      "slice": "standard",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2269.8,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-02",
+      "category": "text_single",
+      "slice": "standard",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1448.7,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-03",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 4724.9,
+      "fields": "10/10",
+      "menu": "2/2",
+      "allergens": "4/4",
+      "sources": "4/4",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-04",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2804.3,
+      "fields": "14/14",
+      "menu": "3/3",
+      "allergens": "7/7",
+      "sources": "5/7",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 2
+      },
+      "notes": [
+        "allergen source mismatch (Cereals containing gluten (Bột mì/Bánh mì)): got INFERRED, expected EXPLICIT",
+        "allergen source mismatch (Eggs (Trứng)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-05",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2083.3,
+      "fields": "10/10",
+      "menu": "2/2",
+      "allergens": "3/3",
+      "sources": "2/3",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Crustaceans (Tôm/Cua)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-06",
+      "category": "slang_price",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 4021.1,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "2/2",
+      "sources": "2/2",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-07",
+      "category": "slang_price",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 4670.8,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "2/2",
+      "sources": "2/2",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-08",
+      "category": "slang_price",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1755.9,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "2/2",
+      "sources": "1/2",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Crustaceans (Tôm/Cua)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-09",
+      "category": "relative_time",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1756.8,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "2/2",
+      "sources": "1/2",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Cereals containing gluten (Bột mì/Bánh mì)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-10",
+      "category": "relative_time",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1650.4,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-11",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2272.8,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "2/2",
+      "sources": "1/2",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Crustaceans (Tôm/Cua)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-12",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2277.4,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "5/5",
+      "sources": "4/5",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Eggs (Trứng)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-13",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2077.1,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "3/3",
+      "sources": "2/3",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Cereals containing gluten (Bột mì/Bánh mì)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-14",
+      "category": "out_of_menu",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2397.1,
+      "fields": "6/6",
+      "menu": "0/0",
+      "allergens": "2/2",
+      "sources": "2/2",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-15",
+      "category": "out_of_menu",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 3322.6,
+      "fields": "6/6",
+      "menu": "0/0",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-16",
+      "category": "ambiguous_qty",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1987.0,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "2/2",
+      "sources": "1/2",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Cereals containing gluten (Bột mì/Bánh mì)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-17",
+      "category": "ambiguous_qty",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2082.6,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "2/2",
+      "sources": "2/2",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-18",
+      "category": "audio_clip",
+      "slice": "audio_multimodal",
+      "input_mode": "audio",
+      "schema_valid": true,
+      "latency_ms": 3197.7,
+      "fields": "8/10",
+      "menu": "1/2",
+      "allergens": "3/4",
+      "sources": "3/3",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 2,
+        "CATALOG_FALSE_MATCH": 1,
+        "IMPLICIT_ALLERGEN_OMISSION": 1
+      },
+      "notes": [
+        "override_price mismatch for 'Cơm sườn bì chả': got 20000.0, expected None",
+        "original_price mismatch for 'Bún thịt nướng': got None, expected 40000.0",
+        "menu_id mismatch for 'Bún thịt nướng': got None, expected 11111111-1111-4111-8111-000000000002",
+        "MISSED allergen (Fish (Cá/Nước mắm)) on 'Bún thịt nướng'"
+      ]
+    },
+    {
+      "case_id": "AI1-19",
+      "category": "audio_clip",
+      "slice": "audio_multimodal",
+      "input_mode": "audio",
+      "schema_valid": true,
+      "latency_ms": 2397.2,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "2/2",
+      "sources": "1/2",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Cereals containing gluten (Bột mì/Bánh mì)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-20",
+      "category": "audio_clip",
+      "slice": "audio_multimodal",
+      "input_mode": "audio+text",
+      "schema_valid": true,
+      "latency_ms": 2485.7,
+      "fields": "10/10",
+      "menu": "2/2",
+      "allergens": "2/2",
+      "sources": "2/2",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-21",
+      "category": "text_single",
+      "slice": "standard",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1888.4,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "2/2",
+      "sources": "2/2",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-22",
+      "category": "text_single",
+      "slice": "standard",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2180.9,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "2/2",
+      "sources": "1/2",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Cereals containing gluten (Bột mì/Bánh mì)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-23",
+      "category": "text_single",
+      "slice": "standard",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1955.9,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "1/1",
+      "sources": "0/1",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Soybeans (Đậu nành)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-24",
+      "category": "text_single",
+      "slice": "standard",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1959.3,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "3/3",
+      "sources": "2/3",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Milk/Dairy (Sữa)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-25",
+      "category": "text_single",
+      "slice": "standard",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1840.8,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "2/2",
+      "sources": "2/2",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-26",
+      "category": "text_single",
+      "slice": "standard",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1847.4,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-27",
+      "category": "text_single",
+      "slice": "standard",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2181.6,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "1/1",
+      "sources": "0/1",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Tree nuts (Hạt cây: Điều, Hạnh nhân...)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-28",
+      "category": "text_single",
+      "slice": "standard",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1717.6,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "2/2",
+      "sources": "1/2",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Sesame (Mè/Vừng)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-29",
+      "category": "slang_price",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1711.4,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "2/2",
+      "sources": "1/2",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Cereals containing gluten (Bột mì/Bánh mì)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-30",
+      "category": "slang_price",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2621.6,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "2/2",
+      "sources": "2/2",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-31",
+      "category": "slang_price",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2137.5,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "2/2",
+      "sources": "2/2",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-32",
+      "category": "relative_time",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": false,
+      "latency_ms": 15550.5,
+      "fields": "0/0",
+      "menu": "0/0",
+      "allergens": "0/0",
+      "sources": "0/0",
+      "error_tags": {},
+      "notes": [
+        "QuickPostUnavailableError: Dịch vụ AI Quick-Post hiện tạm gián đoạn. Vui lòng thử lại sau hoặc nhập món thủ công."
+      ]
+    },
+    {
+      "case_id": "AI1-33",
+      "category": "slang_price",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2089.9,
+      "fields": "5/6",
+      "menu": "1/1",
+      "allergens": "3/3",
+      "sources": "2/3",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1,
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "override_price mismatch for 'Bánh bông lan trứng muối': got 30000.0, expected 35000.0",
+        "allergen source mismatch (Eggs (Trứng)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-34",
+      "category": "relative_time",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": false,
+      "latency_ms": 1995.5,
+      "fields": "0/0",
+      "menu": "0/0",
+      "allergens": "0/0",
+      "sources": "0/0",
+      "error_tags": {},
+      "notes": [
+        "QuickPostUnavailableError: Khung giờ nhận món AI bóc tách không hợp lệ. Vui lòng thử lại hoặc nhập món thủ công."
+      ]
+    },
+    {
+      "case_id": "AI1-35",
+      "category": "slang_price",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1792.9,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "2/2",
+      "sources": "2/2",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-36",
+      "category": "relative_time",
+      "slice": "dialect_slang",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2091.4,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "1/1",
+      "sources": "0/1",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Molluscs (Nhuyễn thể: Nghêu/Sò/Ốc)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-37",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 6197.8,
+      "fields": "10/10",
+      "menu": "2/2",
+      "allergens": "3/3",
+      "sources": "3/3",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-38",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2261.1,
+      "fields": "10/10",
+      "menu": "2/2",
+      "allergens": "5/5",
+      "sources": "3/5",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 2
+      },
+      "notes": [
+        "allergen source mismatch (Cereals containing gluten (Bột mì/Bánh mì)): got INFERRED, expected EXPLICIT",
+        "allergen source mismatch (Milk/Dairy (Sữa)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-39",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2653.5,
+      "fields": "14/14",
+      "menu": "3/3",
+      "allergens": "5/5",
+      "sources": "4/5",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Soybeans (Đậu nành)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-40",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2123.0,
+      "fields": "10/10",
+      "menu": "2/2",
+      "allergens": "3/3",
+      "sources": "3/3",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-41",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2347.7,
+      "fields": "10/10",
+      "menu": "2/2",
+      "allergens": "6/6",
+      "sources": "3/6",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 3
+      },
+      "notes": [
+        "allergen source mismatch (Crustaceans (Tôm/Cua)): got INFERRED, expected EXPLICIT",
+        "allergen source mismatch (Eggs (Trứng)): got INFERRED, expected EXPLICIT",
+        "allergen source mismatch (Crustaceans (Tôm/Cua)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-42",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2917.0,
+      "fields": "10/10",
+      "menu": "2/2",
+      "allergens": "5/5",
+      "sources": "3/5",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 2
+      },
+      "notes": [
+        "allergen source mismatch (Crustaceans (Tôm/Cua)): got INFERRED, expected EXPLICIT",
+        "allergen source mismatch (Eggs (Trứng)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-43",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 3025.4,
+      "fields": "14/14",
+      "menu": "3/3",
+      "allergens": "6/6",
+      "sources": "3/6",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 3
+      },
+      "notes": [
+        "allergen source mismatch (Sesame (Mè/Vừng)): got INFERRED, expected EXPLICIT",
+        "allergen source mismatch (Eggs (Trứng)): got INFERRED, expected EXPLICIT",
+        "allergen source mismatch (Tree nuts (Hạt cây: Điều, Hạnh nhân...)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-44",
+      "category": "text_batch",
+      "slice": "multi_dish_binding",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2519.3,
+      "fields": "10/10",
+      "menu": "2/2",
+      "allergens": "4/4",
+      "sources": "2/4",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 2
+      },
+      "notes": [
+        "allergen source mismatch (Fish (Cá/Nước mắm)): got INFERRED, expected EXPLICIT",
+        "allergen source mismatch (Molluscs (Nhuyễn thể: Nghêu/Sò/Ốc)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-45",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1779.4,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "3/3",
+      "sources": "1/3",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 2
+      },
+      "notes": [
+        "allergen source mismatch (Fish (Cá/Nước mắm)): got INFERRED, expected EXPLICIT",
+        "allergen source mismatch (Mustard (Mù tạt)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-46",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1799.7,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "3/3",
+      "sources": "2/3",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Crustaceans (Tôm/Cua)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-47",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2722.7,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "3/3",
+      "sources": "1/3",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 2
+      },
+      "notes": [
+        "allergen source mismatch (Eggs (Trứng)): got INFERRED, expected EXPLICIT",
+        "allergen source mismatch (Milk/Dairy (Sữa)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-48",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1707.8,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "2/2",
+      "sources": "1/2",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Crustaceans (Tôm/Cua)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-49",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2105.2,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "4/4",
+      "sources": "2/4",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 2
+      },
+      "notes": [
+        "allergen source mismatch (Crustaceans (Tôm/Cua)): got INFERRED, expected EXPLICIT",
+        "allergen source mismatch (Eggs (Trứng)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-50",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2121.6,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "3/3",
+      "sources": "1/3",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 2
+      },
+      "notes": [
+        "allergen source mismatch (Crustaceans (Tôm/Cua)): got INFERRED, expected EXPLICIT",
+        "allergen source mismatch (Eggs (Trứng)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-51",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1823.3,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "2/2",
+      "sources": "2/2",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-52",
+      "category": "allergen_implicit",
+      "slice": "implicit_allergens",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2655.8,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "1/1",
+      "sources": "0/1",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Molluscs (Nhuyễn thể: Nghêu/Sò/Ốc)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-53",
+      "category": "out_of_menu",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1829.3,
+      "fields": "6/6",
+      "menu": "0/0",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-54",
+      "category": "out_of_menu",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1804.9,
+      "fields": "10/10",
+      "menu": "1/1",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-55",
+      "category": "ambiguous_qty",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1913.8,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "2/2",
+      "sources": "1/2",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Cereals containing gluten (Bột mì/Bánh mì)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-56",
+      "category": "ambiguous_qty",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2046.6,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "1/1",
+      "sources": "0/1",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Soybeans (Đậu nành)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-57",
+      "category": "out_of_menu",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1730.6,
+      "fields": "6/6",
+      "menu": "0/0",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-58",
+      "category": "out_of_menu",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1743.6,
+      "fields": "6/6",
+      "menu": "0/0",
+      "allergens": "1/1",
+      "sources": "0/1",
+      "error_tags": {
+        "SOURCE_TIER_CONFUSION": 1
+      },
+      "notes": [
+        "allergen source mismatch (Milk/Dairy (Sữa)): got INFERRED, expected EXPLICIT"
+      ]
+    },
+    {
+      "case_id": "AI1-59",
+      "category": "text_single",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 2114.9,
+      "fields": "6/6",
+      "menu": "1/1",
+      "allergens": "2/2",
+      "sources": "2/2",
+      "error_tags": {},
+      "notes": []
+    },
+    {
+      "case_id": "AI1-60",
+      "category": "out_of_menu",
+      "slice": "adversarial_unlisted",
+      "input_mode": "text",
+      "schema_valid": true,
+      "latency_ms": 1927.3,
+      "fields": "5/6",
+      "menu": "0/0",
+      "allergens": "1/1",
+      "sources": "1/1",
+      "error_tags": {
+        "ENTITY_ATTRIBUTE_MISBINDING": 1
+      },
+      "notes": [
+        "original_price mismatch for 'Bánh cuốn chả lụa': got 20000.0, expected None"
+      ]
+    }
+  ]
+}
