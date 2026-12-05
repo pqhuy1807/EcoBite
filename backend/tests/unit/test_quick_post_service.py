@@ -13,6 +13,7 @@ Covers:
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -32,6 +33,7 @@ from app.schemas.nlp import (
     AllergenRiskLevel,
     DetectionSource,
     EUAllergen,
+    EvidenceVerificationStatus,
     NLPAllergenWarning,
     QuickPostExtractionResponse,
     SurplusDishItem,
@@ -1119,3 +1121,370 @@ class TestQuickPostAdditionalEdgeCases:
 
         assert exc_info.value.status_code == 415
         assert fake_client.calls == []
+
+
+# ==============================================================================
+# Spec 008 Phase 1 (T003): Deterministic Evidence-Grounded Allergen Verification
+# ==============================================================================
+
+
+class TestEvidenceGroundedAllergenVerification:
+    """Verify deterministic evidence grounding and safe downgrade for 2-tier allergens."""
+
+    async def test_explicit_allergen_with_diacritic_folded_span_is_verified_text(
+        self,
+        db_session: AsyncSession,
+        store_partner: dict[str, Any],
+    ) -> None:
+        extracted = QuickPostExtractionResponse(
+            pickup_start="14:00:00",
+            pickup_end="17:00:00",
+            items=[
+                SurplusDishItem(
+                    dish_name="Bún thịt nướng",
+                    quantity=3,
+                    allergens=[
+                        NLPAllergenWarning(
+                            allergen=EUAllergen.PEANUTS,
+                            risk_level=AllergenRiskLevel.HIGH,
+                            source=DetectionSource.EXPLICIT,
+                            reason="Chủ quán nói có đậu phộng rang",
+                            evidence_span="đậu phộng rang",
+                        )
+                    ],
+                )
+            ],
+        )
+        service = QuickPostService(
+            db_session,
+            gemini_client=FakeGeminiClient(response=FakeResponse(parsed=extracted)),
+        )
+
+        # Input lacks Vietnamese diacritics and uses ASCII 'd' instead of 'đ'
+        result = await service.parse_dish_nlp(
+            owner_id=store_partner["user"].id,
+            raw_text="Con 3 bun thit nuong co dau phong rang ban 20k den 5h chieu",
+        )
+
+        warning = result.items[0].allergens[0]
+        assert warning.source == DetectionSource.EXPLICIT.value
+        assert warning.evidence_span == "đậu phộng rang"
+        assert warning.verification_status == EvidenceVerificationStatus.VERIFIED_TEXT.value
+
+    async def test_hallucinated_explicit_span_is_downgraded_without_losing_recall(
+        self,
+        db_session: AsyncSession,
+        store_partner: dict[str, Any],
+    ) -> None:
+        extracted = QuickPostExtractionResponse(
+            pickup_start="18:00:00",
+            pickup_end="21:00:00",
+            items=[
+                SurplusDishItem(
+                    dish_name="Cơm tấm sườn bì chả",
+                    quantity=4,
+                    allergens=[
+                        NLPAllergenWarning(
+                            allergen=EUAllergen.EGGS,
+                            risk_level=AllergenRiskLevel.HIGH,
+                            source=DetectionSource.EXPLICIT,
+                            reason="Chả trứng có trứng vịt",
+                            evidence_span="trứng vịt",
+                        ),
+                        NLPAllergenWarning(
+                            allergen=EUAllergen.MILK,
+                            risk_level=AllergenRiskLevel.MEDIUM,
+                            source=DetectionSource.EXPLICIT,
+                            reason="LLM tự bịa sữa không có span",
+                            evidence_span=None,
+                        ),
+                    ],
+                )
+            ],
+        )
+        service = QuickPostService(
+            db_session,
+            gemini_client=FakeGeminiClient(response=FakeResponse(parsed=extracted)),
+        )
+
+        result = await service.parse_dish_nlp(
+            owner_id=store_partner["user"].id,
+            raw_text="Còn 4 phần cơm tấm sườn bì chả bán 25k đến 9h tối",
+        )
+
+        # Zero recall loss: both allergens are preserved, but downgraded to INFERRED
+        assert len(result.items[0].allergens) == 2
+        by_allergen = {a.allergen: a for a in result.items[0].allergens}
+
+        eggs_w = by_allergen[EUAllergen.EGGS.value]
+        assert eggs_w.source == DetectionSource.INFERRED.value
+        assert eggs_w.verification_status == EvidenceVerificationStatus.DOWNGRADED_TO_INFERRED.value
+        assert "Hạ bậc từ EXPLICIT" in eggs_w.reason
+
+        milk_w = by_allergen[EUAllergen.MILK.value]
+        assert milk_w.source == DetectionSource.INFERRED.value
+        assert milk_w.verification_status == EvidenceVerificationStatus.DOWNGRADED_TO_INFERRED.value
+
+    async def test_explicit_allergen_in_audio_only_mode_is_marked_unverified_audio(
+        self,
+        db_session: AsyncSession,
+        store_partner: dict[str, Any],
+    ) -> None:
+        extracted = QuickPostExtractionResponse(
+            pickup_start="18:00:00",
+            pickup_end="20:00:00",
+            items=[
+                SurplusDishItem(
+                    dish_name="Gỏi cuốn tôm thịt",
+                    quantity=5,
+                    allergens=[
+                        NLPAllergenWarning(
+                            allergen=EUAllergen.CRUSTACEANS,
+                            risk_level=AllergenRiskLevel.HIGH,
+                            source=DetectionSource.EXPLICIT,
+                            reason="Chủ quán nói gỏi cuốn tôm thịt",
+                            evidence_span="tôm thịt",
+                        )
+                    ],
+                )
+            ],
+        )
+        service = QuickPostService(
+            db_session,
+            gemini_client=FakeGeminiClient(response=FakeResponse(parsed=extracted)),
+        )
+
+        result = await service.parse_dish_nlp(
+            owner_id=store_partner["user"].id,
+            audio_bytes=b"fake-m4a-audio",
+            audio_mime_type="audio/mp4",
+            audio_filename="shift.m4a",
+        )
+
+        warning = result.items[0].allergens[0]
+        assert warning.source == DetectionSource.EXPLICIT.value
+        assert warning.verification_status == EvidenceVerificationStatus.UNVERIFIED_AUDIO.value
+
+    async def test_inferred_allergen_distinguishes_verified_catalog_vs_culinary(
+        self,
+        db_session: AsyncSession,
+        store_partner: dict[str, Any],
+    ) -> None:
+        store = store_partner["store"]
+        com_tam = await _seed_menu_item(
+            db_session,
+            store.id,
+            name="Cơm tấm sườn bì chả",
+            original_price=Decimal("45000.00"),
+            standard_ingredients=["cơm tấm", "sườn nướng", "nước mắm"],
+            base_allergens=["Fish (Cá/Nước mắm)"],
+        )
+        extracted = QuickPostExtractionResponse(
+            pickup_start="18:00:00",
+            pickup_end="21:00:00",
+            items=[
+                SurplusDishItem(
+                    matched_menu_id=com_tam.id,
+                    dish_name="Cơm tấm sườn bì chả",
+                    quantity=2,
+                    allergens=[
+                        NLPAllergenWarning(
+                            allergen=EUAllergen.FISH,
+                            risk_level=AllergenRiskLevel.HIGH,
+                            source=DetectionSource.INFERRED,
+                            reason="Nước mắm trong thực đơn gốc",
+                        ),
+                        NLPAllergenWarning(
+                            allergen=EUAllergen.EGGS,
+                            risk_level=AllergenRiskLevel.HIGH,
+                            source=DetectionSource.INFERRED,
+                            reason="Chả chưng truyền thống có trứng",
+                        ),
+                    ],
+                )
+            ],
+        )
+        service = QuickPostService(
+            db_session,
+            gemini_client=FakeGeminiClient(response=FakeResponse(parsed=extracted)),
+        )
+
+        result = await service.parse_dish_nlp(
+            owner_id=store_partner["user"].id,
+            raw_text="Còn 2 phần cơm tấm sườn bì chả",
+        )
+
+        by_allergen = {a.allergen: a for a in result.items[0].allergens}
+        assert (
+            by_allergen[EUAllergen.FISH.value].verification_status
+            == EvidenceVerificationStatus.VERIFIED_CATALOG.value
+        )
+        assert (
+            by_allergen[EUAllergen.EGGS.value].verification_status
+            == EvidenceVerificationStatus.INFERRED_CULINARY.value
+        )
+
+    async def test_dedup_prefers_verified_explicit_over_downgraded_or_inferred(
+        self,
+        db_session: AsyncSession,
+        store_partner: dict[str, Any],
+    ) -> None:
+        extracted = QuickPostExtractionResponse(
+            pickup_start="14:00:00",
+            pickup_end="17:00:00",
+            items=[
+                SurplusDishItem(
+                    dish_name="Bún thịt nướng",
+                    quantity=2,
+                    allergens=[
+                        NLPAllergenWarning(
+                            allergen=EUAllergen.PEANUTS,
+                            risk_level=AllergenRiskLevel.HIGH,
+                            source=DetectionSource.EXPLICIT,
+                            reason="Span bịa",
+                            evidence_span="hạt điều",
+                        ),
+                        NLPAllergenWarning(
+                            allergen=EUAllergen.PEANUTS,
+                            risk_level=AllergenRiskLevel.HIGH,
+                            source=DetectionSource.EXPLICIT,
+                            reason="Chủ quán nói rõ có đậu phộng",
+                            evidence_span="đậu phộng",
+                        ),
+                    ],
+                )
+            ],
+        )
+        service = QuickPostService(
+            db_session,
+            gemini_client=FakeGeminiClient(response=FakeResponse(parsed=extracted)),
+        )
+
+        result = await service.parse_dish_nlp(
+            owner_id=store_partner["user"].id,
+            raw_text="Còn 2 phần bún thịt nướng có đậu phộng",
+        )
+
+        assert len(result.items[0].allergens) == 1
+        winner = result.items[0].allergens[0]
+        assert winner.source == DetectionSource.EXPLICIT.value
+        assert winner.evidence_span == "đậu phộng"
+        assert winner.verification_status == EvidenceVerificationStatus.VERIFIED_TEXT.value
+
+    async def test_catalog_base_allergen_safety_backstop_recovers_omitted_allergens(
+        self,
+        db_session: AsyncSession,
+        store_partner: dict[str, Any],
+    ) -> None:
+        """Even if Gemini drops allergens under negation, catalog base_allergens are recovered."""
+        store = store_partner["store"]
+        pho_bo = await _seed_menu_item(
+            db_session,
+            store.id,
+            name="Phở bò tái nạm",
+            original_price=Decimal("55000.00"),
+            standard_ingredients=["bánh phở", "thịt bò", "nước mắm", "tương đen"],
+            base_allergens=["Fish (Cá/Nước mắm)", "Soybeans (Đậu nành)"],
+        )
+        # Simulate LLM omitting all allergens on a negation utterance ("không hành không ớt")
+        extracted = QuickPostExtractionResponse(
+            pickup_start="20:00:00",
+            pickup_end="21:30:00",
+            items=[
+                SurplusDishItem(
+                    matched_menu_id=pho_bo.id,
+                    dish_name="Phở bò tái nạm",
+                    quantity=4,
+                    allergens=[],
+                )
+            ],
+        )
+        service = QuickPostService(
+            db_session,
+            gemini_client=FakeGeminiClient(response=FakeResponse(parsed=extracted)),
+        )
+
+        result = await service.parse_dish_nlp(
+            owner_id=store_partner["user"].id,
+            raw_text="Còn 4 phần phở bò tái nạm không hành không ớt, xả từ 20h đến 21h30.",
+        )
+
+        by_allergen = {a.allergen: a for a in result.items[0].allergens}
+        assert set(by_allergen.keys()) == {
+            EUAllergen.FISH.value,
+            EUAllergen.SOYBEANS.value,
+        }
+        for warning in by_allergen.values():
+            assert warning.source == DetectionSource.INFERRED.value
+            assert warning.verification_status == EvidenceVerificationStatus.VERIFIED_CATALOG.value
+
+
+# ==============================================================================
+# Spec 008 Phase 2 (T006): Prompt v2, Schema Compaction & Thinking Budget
+# ==============================================================================
+
+
+class TestPromptV2AndLatencyOptimization:
+    """Verify schema compaction, safe ThinkingConfig wiring, and Prompt v2 rules."""
+
+    def test_compact_schema_strips_descriptions_and_backend_only_verification_status(
+        self,
+    ) -> None:
+        sanitize = _require_symbol("_sanitize_gemini_json_schema")
+        raw_schema = QuickPostExtractionResponse.model_json_schema()
+
+        compact_schema = sanitize(raw_schema, compact=True)
+        compact_str = json.dumps(compact_schema, ensure_ascii=False)
+        raw_str = json.dumps(raw_schema, ensure_ascii=False)
+
+        assert len(compact_str) < len(raw_str)
+        assert '"description"' not in compact_str
+        assert '"verification_status"' not in compact_str
+        assert '"evidence_span"' in compact_str
+        assert '"exclusiveMinimum"' not in compact_str
+        assert '"allOf"' not in compact_str
+
+        # Verify google-genai's real t_schema transformer accepts both compact and verbose schemas
+        from google.genai import _transformers as genai_transformers
+
+        class _DummyApiClient:
+            vertexai = False
+
+        for compact_flag in (True, False):
+            sanitized = sanitize(raw_schema, compact=compact_flag)
+            transformed = genai_transformers.t_schema(_DummyApiClient(), sanitized)
+            assert transformed is not None
+
+    def test_prompt_v2_enforces_dish_title_explicit_and_preserves_v1_constant(self) -> None:
+        prompt_v2 = _require_symbol("QUICK_POST_SYSTEM_INSTRUCTION")
+        prompt_v1 = _require_symbol("QUICK_POST_SYSTEM_INSTRUCTION_V1")
+
+        assert prompt_v1 != prompt_v2
+        assert "evidence_span" in prompt_v2
+        assert "trứng muối" in prompt_v2
+        assert "mắm tôm" in prompt_v2
+        assert "evidence_span" not in prompt_v1
+
+    def test_apply_thinking_budget_degrades_safely_when_sdk_lacks_thinking_config(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        apply_budget = _require_symbol("_apply_thinking_budget")
+        base_config = types.GenerateContentConfig(temperature=0.1)
+
+        # Simulate older SDK without ThinkingConfig attribute
+        monkeypatch.setattr(types, "ThinkingConfig", None, raising=False)
+        result = apply_budget(base_config, 0)
+        assert result is base_config
+
+        # None budget leaves config untouched
+        assert apply_budget(base_config, None) is base_config
+
+    def test_settings_thinking_budget_defaults_to_zero_and_parses_blank_as_none(self) -> None:
+        from app.core.config import Settings
+
+        default_settings = Settings(_env_file=None)
+        assert default_settings.GEMINI_QUICK_POST_THINKING_BUDGET == 0
+
+        blank_settings = Settings(_env_file=None, GEMINI_QUICK_POST_THINKING_BUDGET="")
+        assert blank_settings.GEMINI_QUICK_POST_THINKING_BUDGET is None

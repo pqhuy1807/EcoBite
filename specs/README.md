@@ -1,4 +1,4 @@
-# Spec-Kit Master Index — EcoBite Platform (`001` – `007`)
+# Spec-Kit Master Index — EcoBite Platform (`001` – `008`)
 
 > **Dự án**: EcoBite — Nền tảng Giải cứu Thực phẩm Thông minh & Kết nối Xanh (Group 05 — HCMUS)
 > **Hiến chương kỹ thuật**: [`.specify/memory/constitution.md`](../.specify/memory/constitution.md) (v1.2.0) · **Quy tắc AI**: [`AGENTS.md`](../AGENTS.md)
@@ -22,8 +22,9 @@ Các thư mục `001`, `003`–`007` đều có đủ **8 tài liệu chuẩn Sp
 | **005** | [`005-reviews-gamification-vouchers/`](./005-reviews-gamification-vouchers/spec.md) | **F8** — Verified Reviews (`POST /orders/{id}/review`, `Store.rating_avg`), Ví Điểm Xanh (`GET /green-points/me`, `2.5 kg CO₂/suất`, Eco Rank), Đổi Voucher trừ điểm nguyên tử (`POST /vouchers/{id}/redeem`), Seed dữ liệu, FE `/green-points` & `ReviewModal.tsx` & Vitest | **PA4** *(Release `v0.3`)* | **Huy** (`EC4-08`, `EC4-09`) · **Tony** (`EC4-07`, `EC4-13` Consumer FE, `EC4-14` P2, `EC4-15`) | `21 / 39` (`18` còn lại) |
 | **006** | [`006-ai-smart-recommendation-search/`](./006-ai-smart-recommendation-search/spec.md) | **AI-2 Backend & Eval** — `UserPreference` CRUD (`/users/me/preferences`), **Layer 1 SQL PostGIS Allergen Hard Filter** (Guardrail #7 — `0.0%` leakage), **Layer 2 Heuristic Scoring (`0.40/0.30/0.30`)**, **Layer 3 Gemini 2.5 Flash Justification + Fallback**, Semantic Search (`POST /dishes/search-semantic`), Golden Dataset & Allergen Invariant QA | **PA4 W6 → PA5** | **Phúc** (W6 Baseline, `EC5-02`) · **Huy** (`EC5-03`) · **Tony** (`EC5-06`) | `0 / 36` *(Planned)* |
 | **007** | [`007-ai-frontend-suite-and-golive/`](./007-ai-frontend-suite-and-golive/spec.md) | **FE AI Suite, AI Safety QA & Go-Live** — `MediaRecorder` Voice Quick-Post + 2-Tier Draft Cards Editor (`/store/dishes`), Top 3 AI Carousel + Semantic Search Bar (`/`), Trang hồ sơ dị ứng 14 EU FIC (`/profile/preferences`), QA Allergen Invariant/SLA `< 3s`/Coverage `>= 80%`, UAT 4-Service Docker Compose & Release `v1.0.0` (`docs/PA5.md`) | **PA5** *(Release `v1.0`)* | **Thịnh** (`EC5-04`, `EC5-05`) · **Tony** (`EC5-06`, `03_PA5_AI_Test_Plan.md`) · **Cả nhóm / Huy PM** (`EC5-07`) | `0 / 42` *(Planned)* |
+| **008** | [`008-ai1-evidence-verification-ablation/`](./008-ai1-evidence-verification-ablation/spec.md) | ***(Personal Research Track — Non-Blocking)*** **AI-1 Evidence-Grounded Verification & Controlled Ablation** — `evidence_span` + Deterministic Evidence Verifier, Prompt v2 + `thinking_budget=0` (`P95 < 3s`), Expanded `60–80` Case Benchmark + Error Typology, Native Audio vs. Cascaded ASR+LLM | **PA5+** *(Personal)* | **Phùng Quốc Huy** *(cá nhân — nhánh `feat/ai1-research-evidence-ablation`)* | `0 / 15` *(Planned)* |
 
-**Tổng cộng toàn dự án**: **7 bộ Spec-Kit** · **52 tài liệu đặc tả** (`6 × 8` + `002 × 4`).
+**Tổng cộng toàn dự án**: **8 bộ Spec-Kit** *(7 bộ nhóm + 1 bộ nghiên cứu nâng cao cá nhân `008`)*.
 
 ---
 

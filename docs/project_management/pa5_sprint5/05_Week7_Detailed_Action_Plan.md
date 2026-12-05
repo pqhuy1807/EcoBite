@@ -210,3 +210,6 @@
   3. Hoàn thiện báo cáo `docs/PA5.md` + xuất `docs/PA5.pdf`, quay **Video Demo Release 1.0**, merge sạch lên `main`, cập nhật `Git_log_commit.txt` và gắn tag **`v1.0.0`** trước **23:59 Thứ Sáu `11/12/2026`**.
 - **Tùy chọn nâng cao (chỉ làm vào `07–08/12` nếu đã hoàn thành đúng hạn Tuần 7 — KHÔNG làm trong Tuần 7)**:
   - Nối **áp Voucher giảm giá vào Checkout** (`Order.user_voucher_id` + `discount_amount` atomic update + hoàn voucher khi hủy đơn/VNPay fail + dropdown chọn voucher trong `OrderModal.tsx`). Nếu không kịp thời gian, ghi rõ vào mục *Future Work (Release 1.1)* trong báo cáo `PA5.md`.
+- **Nhánh Nghiên cứu Nâng cao Cá nhân (Phùng Quốc Huy — Non-Blocking, tách nhánh riêng `feat/ai1-research-evidence-ablation`)**:
+  - Mở rộng AI-1 theo đặc tả [`specs/008-ai1-evidence-verification-ablation/`](../../../specs/008-ai1-evidence-verification-ablation/spec.md): **Evidence-Grounded 2-Tier Allergen Verification** (`evidence_span` + Deterministic Evidence Verifier), tối ưu **Prompt v2 + `thinking_budget=0`** (kéo P95 `< 3.0s`), và **Controlled Ablation Study** (bao gồm so sánh *Native Audio* vs *Cascaded ASR+LLM* + Error Typology trên `60–80` mẫu).
+  - Bắt buộc giữ **tương thích ngược 100%** với API/FE hiện tại và chỉ merge vào `dev` khi toàn bộ Quality Gates xanh.

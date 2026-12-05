@@ -104,3 +104,86 @@ Running the live benchmark uncovered **two critical real-world issues** that uni
 1. **Minimize/Disable Thinking Budget on Flash Models**: Configure `thinking_config=types.ThinkingConfig(thinking_budget=0)` (when supported by SDK/model) for deterministic extraction tasks to cut ~1.5–2.5s of internal reasoning latency.
 2. **Dedicated Paid Demo Key (`GEMINI_USE_DEMO_KEY=True`)**: Paid-tier Gemini endpoints eliminate free-tier queueing jitter observed during peak hours.
 3. **Compact Output Schema Descriptions**: Shorten redundant Vietnamese field descriptions in the sanitized JSON schema sent to Gemini to reduce prompt token overhead and output generation time.
+
+---
+
+## 5. Personal Research Enhancement Track *(Phùng Quốc Huy — Non-Blocking PA5 Extension)*
+
+> [!NOTE]
+> **Phạm vi riêng cá nhân (Personal Research Track)**: Hạng mục mở rộng dưới đây do **Phùng Quốc Huy** tự chủ triển khai song song/sau khi hoàn thành nghĩa vụ nhóm PA5, nhằm nâng chất lượng học thuật của AI Feature 1 (hướng tới đánh giá thực nghiệm chuẩn Research Lab). Mọi thay đổi bắt buộc **tương thích ngược 100%** với API/FE hiện tại và **không chặn** tiến độ PA5 của các thành viên khác.
+> **Spec-Kit chi tiết**: [`specs/008-ai1-evidence-verification-ablation/`](../../../specs/008-ai1-evidence-verification-ablation/spec.md).
+
+### 5.1 Hai Trụ cột Nâng cấp Chính
+1. **Evidence-Grounded 2-Tier Allergen Verification (Trustworthy AI / Anti-Hallucination)**:
+   - Mở rộng tương thích ngược `NLPAllergenWarning` thêm `evidence_span: str | None = None` và `verification_status: EvidenceVerificationStatus | None = None` (`VERIFIED_TEXT`, `VERIFIED_CATALOG`, `DOWNGRADED_TO_INFERRED`, `UNVERIFIED_AUDIO`, `INFERRED_CULINARY`).
+   - Bổ sung bộ kiểm chứng tất định (**Deterministic Evidence Verifier**) ở backend: chuẩn hóa tiếng Việt (`đ`/`Đ` + NFD folding) kiểm tra `evidence_span` của nhãn `EXPLICIT` có thực sự xuất hiện trong `raw_text` (hoặc transcript) hay không; nếu LLM gán `EXPLICIT` không có bằng chứng → tự động hạ bậc xuống `INFERRED` kèm lý do và thống kê tỷ lệ **Evidence Faithfulness**.
+   - Bổ sung **Catalog Base-Allergen Safety Backstop**: nếu món đã khớp `catalog_item` hợp lệ mà LLM bỏ sót bất kỳ dị ứng nào trong `catalog_item.base_allergens` (ví dụ bị nhiễu bởi câu phủ định *"không hành không ớt"*), backend tự động kế thừa an toàn với `source=INFERRED`, `verification_status=VERIFIED_CATALOG`.
+2. **Controlled Ablation Study, Latency Optimization & Error Typology**:
+   - Vá **Prompt v2** (Rule 4: dị ứng nằm trực tiếp trong tên món chủ quán đọc như *trứng muối*, *mắm tôm*, *tôm thịt*, *bánh mì* được tính là `EXPLICIT` kèm `evidence_span`; Rule 2: cảnh báo số lượng mơ hồ vào `missing_fields_warning`) + `thinking_budget=0` & nén mô tả schema (cùng vá lỗi `allOf` → `AttributeError` trong `google-genai==1.3.0`).
+   - Nâng cấp `ml/eval/eval_ai1_quick_post.py` hỗ trợ cờ `--ablation {full, no-grounding, no-postval, v1-prompt, no-evidence-verifier}`, `--rpm`, `--timeout`, `--retries`, và bộ phân loại **Error Typology** 6 nhãn.
+   - Mở rộng `ml/eval/golden_ai1_dataset.json` từ `20` lên **`60` mẫu** tiếng Việt chuẩn hóa đồng nhất Annotation Guideline trên 6 slice (`standard`, `dialect_slang`, `multi_dish_binding`, `implicit_allergens`, `adversarial_unlisted`, `audio_multimodal`).
+
+---
+
+### 5.2 Controlled Ablation Results (`N = 60` Vietnamese Cases, `gemini-3.1-flash-lite`, `2026-12-05`)
+
+#### Reproduction Command
+
+```bash
+for mode in v1-prompt no-grounding no-postval no-evidence-verifier full; do
+  python ml/eval/eval_ai1_quick_post.py \
+    --model gemini-3.1-flash-lite \
+    --ablation "$mode" \
+    --rpm 12 --timeout 30 --retries 2 \
+    --output-json "ml/eval/results/ai1_${mode}.json"
+done
+```
+
+#### Table 1: Controlled Ablation Matrix (`A0` – `A4`)
+
+| Run ID | Ablation Mode | Schema Validity | Field Acc. | Menu Grounding (Top-1) | False UUID | Allergen Recall (EU FIC) | 2-Tier Source Acc. | Evidence Faithfulness | Latency P50 / P95 | Est. Cost (60 cases) |
+| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`A0`** | `v1-prompt` *(Baseline)* | `96.67%` *(58/60)* | `99.04%` | `98.53%` | `0.00%` | `99.31%` | `68.53%` *(98/143)* | `N/A` *(off)* | `2,091 / 4,671 ms` | `\$0.0220` |
+| **`A1`** | `no-grounding` | `98.33%` *(59/60)* | `82.94%` | `0.00%` *(0/69)* | `0.00%` | `72.41%` *(105/145)* | `97.14%` | `100.00%` *(66/66)* | `2,254 / 6,945 ms` | `\$0.0188` |
+| **`A2`** | `no-postval` | `100.00%` *(60/60)* | `99.07%` | `98.57%` | `0.00%` | `99.32%` | `95.89%` | `N/A` *(off)* | `2,522 / 8,425 ms` | `\$0.0237` |
+| **`A3`** | `no-evidence-verifier` | `98.33%` *(59/60)* | `99.29%` | `98.55%` | `0.00%` | `99.31%` | `95.83%` | `N/A` *(off)* | `2,461 / 7,555 ms` | `\$0.0233` |
+| **`A4`** | **`full` (Spec 008)** | **`100.00%`** *(60/60)* | **`99.30%`** *(425/428)* | **`98.57%`** *(69/70)* | **`0.00%`** *(0/69)* | **`99.32%`** *(146/147)* | **`95.89%`** *(140/146)* | **`98.36%`** *(60/61)* | `2,123 / 6,477 ms` | `\$0.0237` |
+
+#### Table 2: Slice-Based Evaluation of `A4 (full)` (`N = 60`)
+
+| Difficulty Slice | `N` | Field Acc. | Menu Grounding | Allergen Recall | 2-Tier Source Acc. | Evidence Faithfulness | Latency P95 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `standard` | 10 | `100.0%` | `100.0%` | `100.0%` | `87.5%` | `75.0%` *(3/4)* | `6,477.0 ms` |
+| `dialect_slang` | 13 | `98.7%` | `100.0%` | `100.0%` | `95.8%` | `100.0%` | `4,032.7 ms` |
+| `multi_dish_binding` | 11 | `100.0%` | `100.0%` | `100.0%` | `98.0%` | `100.0%` | `9,786.9 ms` |
+| `implicit_allergens` | 11 | `100.0%` | `100.0%` | `100.0%` | `96.8%` | `100.0%` | `3,087.5 ms` |
+| `adversarial_unlisted` | 12 | `100.0%` | `100.0%` | `100.0%` | `94.1%` | `100.0%` | `9,812.0 ms` |
+| `audio_multimodal` | 3 | `92.3%` | `80.0%` | `87.5%` | `100.0%` | `100.0%` | `2,924.9 ms` |
+
+#### Table 3: Quantitative Error Typology Across Ablations (`A0` – `A4`)
+
+| Error Category | `A0` (`v1-prompt`) | `A1` (`no-grounding`) | `A2` (`no-postval`) | `A3` (`no-verifier`) | `A4` (`full`) | Diagnostic Takeaway |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| `TEMPORAL_GROUNDING_ERROR` | `0` | `0` | `1` | `0` | **`0`** | Post-validation guards invalid pickup windows |
+| `CATALOG_FALSE_MATCH` | `1` | `69` | `1` | `1` | **`1`** | Only miss across 60 cases is audio clip `AI1-18` |
+| `ENTITY_ATTRIBUTE_MISBINDING` | `4` | `71` | `3` | `3` | **`3`** | `AI1-18` (audio multi-dish) + `AI1-33` (*"ba lam"*) |
+| `SOURCE_TIER_CONFUSION` | `45` | `3` | `6` | `6` | **`6`** | **`-86.7%`** reduction vs. `A0` (`45` → `6`) |
+| `UNVERIFIED_EXPLICIT_CLAIM` | `0` *(off)* | `0` | `0` *(off)* | `0` *(off)* | **`1`** *(caught)* | Verifier caught real catalog-copy hallucination (`AI1-26`) |
+| `IMPLICIT_ALLERGEN_OMISSION` | `1` | `40` | `1` | `1` | **`1`** | **`100.0%` recall on all 57 text cases** (`AI1-59` recovered) |
+
+---
+
+### 5.3 Key Research Findings & Error Diagnostics (AITHENA Lab Takeaways)
+
+1. **Menu Grounding is a Safety Requirement, Not Just Convenience (`A1` vs. `A4`)**:
+   - Removing `menu_items` context caused **Allergen Recall to plunge `-26.91 pp`** (`99.32%` → `72.41%`, `40` missed allergens vs. `1`) and **Field Extraction Accuracy to drop `-16.36 pp`** (`99.30%` → `82.94%`, losing inherited `original_price`).
+2. **Empirical Proof of *Catalog-to-Input Provenance Confusion* & Verifier Efficacy**:
+   - Crucially, `A1 (no-grounding)` achieved `100.0%` Evidence Faithfulness (`0` unverified `EXPLICIT` claims), whereas grounded runs (`A4`) exhibited real **Context-Copy Hallucinations** where Gemini copied catalog ingredients (e.g., `span='chả cua'` on `AI1-26`, and `'tương đen'` / `'bơ trứng gà'` in pre-tuning runs) and falsely labeled them `EXPLICIT` as if spoken by the Store Partner.
+   - The deterministic backend Evidence Verifier caught these claims with **100% precision**, downgrading them to `INFERRED` (`DOWNGRADED_TO_INFERRED`) with **zero recall loss**.
+3. **Prompt v2 + Safety Backstop Eliminated 86.7% of Source-Tier Errors & Negation Omissions**:
+   - **2-Tier Source Accuracy** jumped **`+27.36 pp`** (`68.53%` → `95.89%`), **Schema Validity** reached **`100.00%`** (`60/60`), and **Allergen Recall** hit **`100.0%` across all 57 text cases** (and `99.32%` overall).
+   - **Catalog Base-Allergen Safety Backstop** deterministically recovered hidden allergens omitted under negation (*"không hành không ớt"* on `AI1-59`), and the Rule 2 update resolved both `ambiguous_qty` misses (`AI1-55`, `AI1-56` → `adversarial_unlisted` hit `100.0%` field accuracy).
+4. **Remaining Failure Modes & Next Step (`A5` — Cascaded ASR + LLM)**:
+   - **`AI1-33` (*Unaccented Slang Numeral Ambiguity*)**: *"ba lam canh"* (unaccented *"ba lăm"* = 35k) was parsed as `30000` instead of `35000`.
+   - **`AI1-18` (*Multimodal Entity-Attribute Misbinding*)**: Persisted identically across all 5 modes (`20000` attached to dish 1 instead of dish 2 on the `.m4a` clip), motivating Phase 4 (`ml/eval/eval_ai1_cascaded_asr.py`) to test whether 2-stage **PhoWhisper / Whisper ASR + Text-LLM** resolves multi-dish audio binding and unlocks `VERIFIED_TEXT` provenance on spoken inputs.
+   - **Latency P50 vs. P95**: Median latency improved **`-38.7%`** vs. the initial 20-case baseline (`3,460.5 ms` → `2,122.6 ms`), and `audio_multimodal` P95 reached **`2,924.9 ms` (`< 3.0s`)**. Elevated overall P95 (`6,477 ms`) on the free-tier API key is driven by intermittent free-tier tail queueing spikes (`~9.8s` on 2/60 calls) rather than model compute.

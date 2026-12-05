@@ -50,6 +50,16 @@ class AllergenRiskLevel(StrEnum):
     LOW = "LOW"
 
 
+class EvidenceVerificationStatus(StrEnum):
+    """Kết quả kiểm chứng bằng chứng tất định cho cảnh báo dị ứng (Spec 008)."""
+
+    VERIFIED_TEXT = "VERIFIED_TEXT"
+    VERIFIED_CATALOG = "VERIFIED_CATALOG"
+    DOWNGRADED_TO_INFERRED = "DOWNGRADED_TO_INFERRED"
+    UNVERIFIED_AUDIO = "UNVERIFIED_AUDIO"
+    INFERRED_CULINARY = "INFERRED_CULINARY"
+
+
 # ==============================================================================
 # 2. SUB-MODELS (Cảnh báo dị ứng & Từng món ăn bóc tách)
 # ==============================================================================
@@ -71,6 +81,17 @@ class NLPAllergenWarning(BaseModel):
     reason: str = Field(
         ...,
         description="Giải thích ngắn gọn (VD: 'Chả chưng có trứng vịt', 'Có nước mắm cá cơm')",
+    )
+    evidence_span: str | None = Field(
+        default=None,
+        description=(
+            "Cụm từ nguyên văn trong lời nói/văn bản (EXPLICIT) "
+            "hoặc nguyên liệu từ thực đơn (INFERRED)"
+        ),
+    )
+    verification_status: EvidenceVerificationStatus | None = Field(
+        default=None,
+        description="Trạng thái kiểm chứng bằng chứng tất định phía backend (Spec 008)",
     )
 
     model_config = ConfigDict(from_attributes=True, use_enum_values=True)
