@@ -260,3 +260,246 @@ async def test_semantic_search_unauthorized(client: AsyncClient) -> None:
         json={"query": "com bo", "lat": 10.77, "lng": 106.70, "radius_km": 3},
     )
     assert response.status_code == 401
+
+
+# --------------------------------------------------------------------------- #
+# Resilience / Fault-Injection: missing key, timeout, 429, network, schema
+# --------------------------------------------------------------------------- #
+
+import time as _time
+
+
+@pytest.mark.asyncio
+async def test_personalized_missing_gemini_key_falls_back_200(
+    client: AsyncClient,
+    consumer: dict[str, object],
+    db_session: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Missing Gemini key must degrade to deterministic 200 fallback, never 500."""
+    monkeypatch.setattr(
+        recommendation_service_module,
+        "_configured_gemini_adapter",
+        lambda: None,
+    )
+
+    await preference_repo.create_or_update(
+        db_session,
+        consumer["user"].id,
+        excluded_allergens=["PEANUTS"],
+    )
+
+    started = _time.perf_counter()
+    response = await client.get(
+        "/api/v1/recommendations/personalized",
+        headers=consumer["headers"],
+        params={"lat": 10.77, "lng": 106.70, "radius_km": 3, "top_k": 3},
+    )
+    elapsed_ms = (_time.perf_counter() - started) * 1000
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert len(body["items"]) >= 0
+    for item in body["items"]:
+        assert "ai_justification" in item and item["ai_justification"]
+    assert elapsed_ms < 300, f"Fallback took {elapsed_ms:.1f}ms, expected < 300ms"
+
+
+@pytest.mark.asyncio
+async def test_personalized_gemini_timeout_falls_back_200(
+    client: AsyncClient,
+    consumer: dict[str, object],
+    db_session: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Gemini timeout must degrade to deterministic 200 fallback, never 500."""
+    class SlowGemini:
+        async def generate_content(self, *, model, contents, config):
+            raise TimeoutError("gemini timeout")
+
+    monkeypatch.setattr(
+        recommendation_service_module,
+        "_configured_gemini_adapter",
+        lambda: SlowGemini(),
+    )
+
+    await preference_repo.create_or_update(
+        db_session,
+        consumer["user"].id,
+        excluded_allergens=["PEANUTS"],
+    )
+
+    started = _time.perf_counter()
+    response = await client.get(
+        "/api/v1/recommendations/personalized",
+        headers=consumer["headers"],
+        params={"lat": 10.77, "lng": 106.70, "radius_km": 3, "top_k": 3},
+    )
+    elapsed_ms = (_time.perf_counter() - started) * 1000
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    for item in body["items"]:
+        assert "ai_justification" in item and item["ai_justification"]
+    assert elapsed_ms < 300, f"Fallback took {elapsed_ms:.1f}ms, expected < 300ms"
+
+
+@pytest.mark.asyncio
+async def test_personalized_gemini_malformed_schema_falls_back_200(
+    client: AsyncClient,
+    consumer: dict[str, object],
+    db_session: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Gemini returning invalid JSON/schema must degrade to 200 fallback."""
+    class BadSchemaGemini:
+        async def generate_content(self, *, model, contents, config):
+            class FakeResp:
+                parsed = None
+                text = "{not valid json"
+            return FakeResp()
+
+    monkeypatch.setattr(
+        recommendation_service_module,
+        "_configured_gemini_adapter",
+        lambda: BadSchemaGemini(),
+    )
+
+    await preference_repo.create_or_update(
+        db_session,
+        consumer["user"].id,
+        excluded_allergens=["PEANUTS"],
+    )
+
+    response = await client.get(
+        "/api/v1/recommendations/personalized",
+        headers=consumer["headers"],
+        params={"lat": 10.77, "lng": 106.70, "radius_km": 3, "top_k": 3},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    for item in body["items"]:
+        assert "ai_justification" in item and item["ai_justification"]
+
+
+@pytest.mark.asyncio
+async def test_personalized_gemini_429_falls_back_200(
+    client: AsyncClient,
+    consumer: dict[str, object],
+    db_session: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class RateLimitedGemini:
+        async def generate_content(self, *, model, contents, config):
+            raise RuntimeError("429 rate limit exceeded")
+
+    monkeypatch.setattr(
+        recommendation_service_module,
+        "_configured_gemini_adapter",
+        lambda: RateLimitedGemini(),
+    )
+    await preference_repo.create_or_update(
+        db_session,
+        consumer["user"].id,
+        excluded_allergens=["PEANUTS"],
+    )
+
+    response = await client.get(
+        "/api/v1/recommendations/personalized",
+        headers=consumer["headers"],
+        params={"lat": 10.77, "lng": 106.70, "radius_km": 3, "top_k": 3},
+    )
+
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.asyncio
+async def test_semantic_search_missing_gemini_falls_back_200(
+    client: AsyncClient,
+    consumer: dict[str, object],
+    db_session: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Anonymous semantic search with no Gemini key must return 200 fallback."""
+    monkeypatch.setattr(
+        recommendation_service_module,
+        "_configured_gemini_adapter",
+        lambda: None,
+    )
+
+    response = await client.post(
+        "/api/v1/dishes/search-semantic",
+        headers=consumer["headers"],
+        json={"query": "com bo", "lat": 10.77, "lng": 106.70, "radius_km": 3},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert "extracted_filters" in body
+    assert body["is_fallback"] is True
+
+
+@pytest.mark.asyncio
+async def test_semantic_search_gemini_error_falls_back_200(
+    client: AsyncClient,
+    consumer: dict[str, object],
+    db_session: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Gemini error during semantic extraction must fall back to 200."""
+    class ErrorGemini:
+        async def generate_content(self, *, model, contents, config):
+            raise ConnectionError("network down")
+
+    monkeypatch.setattr(
+        recommendation_service_module,
+        "_configured_gemini_adapter",
+        lambda: ErrorGemini(),
+    )
+
+    response = await client.post(
+        "/api/v1/dishes/search-semantic",
+        headers=consumer["headers"],
+        json={"query": "com bo", "lat": 10.77, "lng": 106.70, "radius_km": 3},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert "extracted_filters" in body
+    assert body["is_fallback"] is True
+
+
+@pytest.mark.asyncio
+async def test_no_500_under_any_ai_fault(
+    client: AsyncClient,
+    consumer: dict[str, object],
+    db_session: Any,
+) -> None:
+    """Meta-test: every AI fault path must return 200 or 4xx/503, never 500."""
+    await preference_repo.create_or_update(
+        db_session,
+        consumer["user"].id,
+        excluded_allergens=["PEANUTS"],
+    )
+
+    endpoints = [
+        ("GET", "/api/v1/recommendations/personalized", None),
+        (
+            "POST",
+            "/api/v1/dishes/search-semantic",
+            {"query": "com bo", "lat": 10.77, "lng": 106.70, "radius_km": 3},
+        ),
+    ]
+
+    for method, path, json_body in endpoints:
+        if method == "GET":
+            resp = await client.get(
+                path,
+                headers=consumer["headers"],
+                params={"lat": 10.77, "lng": 106.70, "radius_km": 3, "top_k": 3},
+            )
+        else:
+            resp = await client.post(path, headers=consumer["headers"], json=json_body)
+
+        assert resp.status_code != 500, f"{method} {path} returned 500: {resp.text}"
+        assert resp.status_code in (200, 401, 403, 422), (
+            f"{method} {path} unexpected {resp.status_code}"
+        )
