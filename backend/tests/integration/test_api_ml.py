@@ -563,3 +563,153 @@ async def test_parse_dish_nlp_output_hands_off_directly_to_dishes_batch_201(
     published = publish_res.json()
     assert published["created_count"] == 2
     assert len(published["dishes"]) == 2
+
+
+# --------------------------------------------------------------------------- #
+# Resilience / Fault-Injection: Missing API key, 429, network, provider error
+# --------------------------------------------------------------------------- #
+
+async def test_parse_dish_nlp_missing_gemini_key_returns_503(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    store_partner: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When no Gemini key is configured, service must degrade to 503 (not 500)."""
+    import app.core.config as config_module
+
+    monkeypatch.setattr(
+        config_module.settings,
+        "GEMINI_API_KEY",
+        "",
+    )
+    monkeypatch.setattr(
+        config_module.settings,
+        "GEMINI_TEST_API",
+        "",
+    )
+    monkeypatch.setattr(
+        config_module.settings,
+        "GEMINI_USE_DEMO_KEY",
+        False,
+    )
+
+    # Do NOT override the dependency — let build_quick_post_service resolve the
+    # missing key itself and degrade to a None gemini_client -> 503.
+    response = await client.post(
+        "/api/v1/ml/parse-dish-nlp",
+        data={"raw_text": "Còn 3 cơm tấm"},
+        headers=store_partner["headers"],
+    )
+
+    assert response.status_code == 503, response.text
+
+
+async def test_parse_dish_nlp_provider_error_returns_503(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    store_partner: dict[str, Any],
+) -> None:
+    """Generic provider exception must become 503, never 500."""
+    fake_client = FakeGeminiClient(exc=RuntimeError("upstream provider crashed"))
+    with _override_ml_service(db_session, fake_client):
+        response = await client.post(
+            "/api/v1/ml/parse-dish-nlp",
+            data={"raw_text": "Còn 3 cơm tấm"},
+            headers=store_partner["headers"],
+        )
+
+    assert response.status_code == 503, response.text
+
+
+async def test_parse_dish_nlp_429_rate_limit_returns_503(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    store_partner: dict[str, Any],
+) -> None:
+    """HTTP 429 from Gemini must surface as 503 with no 500."""
+    fake_client = FakeGeminiClient(exc=Exception("429 rate limit exceeded"))
+    with _override_ml_service(db_session, fake_client):
+        response = await client.post(
+            "/api/v1/ml/parse-dish-nlp",
+            data={"raw_text": "Còn 3 cơm tấm"},
+            headers=store_partner["headers"],
+        )
+
+    assert response.status_code == 503, response.text
+
+
+async def test_parse_dish_nlp_timeout_returns_503(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    store_partner: dict[str, Any],
+) -> None:
+    fake_client = FakeGeminiClient(exc=TimeoutError("gemini timeout"))
+    with _override_ml_service(db_session, fake_client):
+        response = await client.post(
+            "/api/v1/ml/parse-dish-nlp",
+            data={"raw_text": "Còn 3 cơm tấm"},
+            headers=store_partner["headers"],
+        )
+
+    assert response.status_code == 503, response.text
+
+
+async def test_parse_dish_nlp_network_error_returns_503(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    store_partner: dict[str, Any],
+) -> None:
+    fake_client = FakeGeminiClient(exc=ConnectionError("network unavailable"))
+    with _override_ml_service(db_session, fake_client):
+        response = await client.post(
+            "/api/v1/ml/parse-dish-nlp",
+            data={"raw_text": "Còn 3 cơm tấm"},
+            headers=store_partner["headers"],
+        )
+
+    assert response.status_code == 503, response.text
+
+
+async def test_parse_dish_nlp_invalid_json_returns_503(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    store_partner: dict[str, Any],
+) -> None:
+    fake_client = FakeGeminiClient(response=FakeResponse(parsed=None, text="{not valid json"))
+    with _override_ml_service(db_session, fake_client):
+        response = await client.post(
+            "/api/v1/ml/parse-dish-nlp",
+            data={"raw_text": "Còn 3 cơm tấm"},
+            headers=store_partner["headers"],
+        )
+
+    assert response.status_code == 503, response.text
+
+
+# --------------------------------------------------------------------------- #
+# SLA benchmark: deterministic fallback must be fast (< 300ms)
+# --------------------------------------------------------------------------- #
+
+import time as _time
+
+
+@pytest.mark.asyncio
+async def test_parse_dish_nlp_fallback_latency_under_300ms(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    store_partner: dict[str, Any],
+) -> None:
+    """When Gemini is unavailable, the 503 fallback path must answer quickly."""
+    started = _time.perf_counter()
+    fake_client = FakeGeminiClient(exc=TimeoutError("gemini timeout"))
+    with _override_ml_service(db_session, fake_client):
+        response = await client.post(
+            "/api/v1/ml/parse-dish-nlp",
+            data={"raw_text": "Còn 3 cơm tấm"},
+            headers=store_partner["headers"],
+        )
+    elapsed_ms = (_time.perf_counter() - started) * 1000
+
+    assert response.status_code == 503, response.text
+    assert elapsed_ms < 300, f"Fallback took {elapsed_ms:.1f}ms, expected < 300ms"

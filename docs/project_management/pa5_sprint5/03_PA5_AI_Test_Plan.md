@@ -250,11 +250,121 @@ pytest tests/integration/test_allergen_invariant.py -v
 |------|-----|-------|------------|
 | T002 | [P] | Thêm `pytest-cov` vào `backend/requirements.txt` | ✅ Đã làm |
 | T022 | [P] [US3] | Tạo `03_PA5_AI_Test_Plan.md` (Allergen matrix, fault-injection, SLA, coverage plan) | ✅ Đã làm (file này) |
-| T023 | [P] [US3] | Implement `test_allergen_invariant.py` | ⏳ Phần 2 |
-| T024 | [P] [US3] | Mở rộng `test_api_ml.py` fault-injection + SLA | ⏳ Phần 2 |
-| T025 | [P] [US3] | Mở rộng `test_api_recommendations.py` fault-injection + SLA | ⏳ Phần 2 |
+| T023 | [P] [US3] | Implement `test_allergen_invariant.py` | ✅ Đã verify |
+| T024 | [P] [US3] | Mở rộng `test_api_ml.py` fault-injection + SLA | ✅ Đã verify |
+| T025 | [P] [US3] | Mở rộng `test_api_recommendations.py` fault-injection + SLA | ✅ Đã verify |
 | T026 | [US3] | Chạy coverage `>= 80%`, ghi số liệu vào file này | ⏳ Phần 2 |
 
 ---
 
 *Tài liệu này được soạn theo phần 1 (01–02/12) của kế hoạch Tuần 7 PA5, EC5-06 của Đặng Thế Tony. Các phần chưa xác minh sẽ được bổ sung sau khi chạy test thực nghiệm.*
+
+---
+
+## 9. Tóm tắt Test Cases đã triển khai (Phần 2 — EC5-06)
+
+### 9.1. File test mới
+
+| File | Test cases | Mục tiêu |
+|------|-----------|----------|
+| `backend/tests/integration/test_allergen_invariant.py` | 31 test (bao gồm 1 Hypothesis property-based và 14 parameterized SQL cases) | Allergen Hard Invariant — 0.0% leakage |
+
+Danh sách test trong `test_allergen_invariant.py`:
+1. `test_sql_allergen_filter_excludes_explicit_and_inferred` — Layer 1 SQL loại trừ EXPLICIT + INFERRED
+2. `test_sql_allergen_filter_excludes_base_allergens` — Layer 1 SQL loại trừ `menu_items.base_allergens`
+3. `test_personalized_excludes_peanuts_explicit_and_inferred` — GET personalized, PEANUTS
+4. `test_personalized_excludes_vietnamese_accented_and_unaccented` — `đậu phộng` / `dau phong`
+5. `test_personalized_excludes_slang_lac` — `lạc` (slang)
+6. `test_personalized_excludes_multi_allergen` — PEANUTS + EGGS + CRUSTACEANS
+7. `test_personalized_composite_hai_san_expands_to_three` — Hải sản → 3 categories
+8. `test_personalized_all_unsafe_catalog_returns_empty` — Tất cả unsafe → `[]`
+9. `test_semantic_search_excludes_allergens` — POST semantic search, PEANUTS
+10. `test_semantic_adversarial_query_still_excludes` — Query đối kháng chứa dị ứng bị trừ
+11. `test_semantic_excludes_base_allergens` — FISH trong base_allergens
+12. `test_spy_excluded_dish_never_reaches_layer3_personalized` — Spy: excluded dish không tới Layer 3
+13. `test_spy_excluded_dish_never_reaches_layer3_semantic` — Spy: excluded dish không tới Layer 3 (semantic)
+14. `test_hypothesis_fuzz_zero_allergen_leakage` — Hypothesis fuzzing random 1-4 EU FIC allergens
+15. `test_normalize_allergens_covers_14_eu_fic` — 14 canonical names
+16. `test_normalize_allergens_vietnamese_variants` — accented/unaccented/slang/composite
+17. `test_expand_sql_exclusion_terms_no_unsafe_tokens` — SQL tokens an toàn
+18–31. `test_sql_filter_covers_each_of_14_eu_allergens[...]` — từng 14 nhóm EU FIC được kiểm tra trực tiếp trên SQL candidate filtering
+
+### 9.2. Test cases đã mở rộng (fault injection / resilience)
+
+**`backend/tests/integration/test_api_ml.py`** (mới thêm):
+- `test_parse_dish_nlp_missing_gemini_key_returns_503` — Missing API key → 503
+- `test_parse_dish_nlp_provider_error_returns_503` — Generic provider error → 503
+- `test_parse_dish_nlp_429_rate_limit_returns_503` — 429 rate limit → 503
+- `test_parse_dish_nlp_timeout_returns_503` — Timeout → 503
+- `test_parse_dish_nlp_network_error_returns_503` — Network error → 503
+- `test_parse_dish_nlp_invalid_json_returns_503` — Malformed JSON/schema → 503
+- `test_parse_dish_nlp_fallback_latency_under_300ms` — Fallback latency < 300ms
+
+**`backend/tests/integration/test_api_recommendations.py`** (mới thêm):
+- `test_personalized_missing_gemini_key_falls_back_200` — Missing key → 200 fallback
+- `test_personalized_gemini_timeout_falls_back_200` — Timeout → 200 fallback, < 300ms
+- `test_personalized_gemini_malformed_schema_falls_back_200` — Malformed schema → 200 fallback
+- `test_personalized_gemini_429_falls_back_200` — 429 rate limit → 200 fallback
+- `test_semantic_search_missing_gemini_falls_back_200` — Missing key → 200 fallback
+- `test_semantic_search_gemini_error_falls_back_200` — Network error → 200 fallback
+- `test_no_500_under_any_ai_fault` — Meta-test: không có endpoint nào trả 500
+
+### 9.3. Kết quả PASS/FAIL thực tế
+
+| Test file | Tổng số | PASS | FAIL | Ghi chú |
+|-----------|---------|------|------|---------|
+| `test_allergen_invariant.py` | 31 | 31 | 0 | PASS |
+| `test_api_ml.py` | 27 | 27 | 0 | PASS |
+| `test_api_recommendations.py` | 14 | 14 | 0 | PASS |
+| 3 nhóm Part 2 targeted | 72 | 72 | 0 | PASS |
+| Full backend suite | 524 | 523 | 1 | FAIL do một test pricing ngoài scope |
+
+Warning thực tế:
+- `PytestWarning: Unknown config option: asyncio_default_fixture_loop_scope`
+- Full suite duration: 275.15 giây.
+
+Lỗi ngoài scope phát hiện:
+- `tests/integration/test_api_dishes.py::test_create_dish_grounds_menu_data_and_calculates_prices`
+- Kết quả: `rescue_price` = `13500.00`, expected = `22500.00`.
+- `rule_discount_price` = `13500.00` là giá rule 30%.
+- Nguyên nhân cần xác nhận: logic trong `DishService.calculate_time_shifted_discount()` và `_build_dish()` phụ thuộc thời gian chạy; việc tạo món trong khung giờ chót hiện có thể ghi giá rush vào field `rescue_price`.
+- Phạm vi đã dừng: không sửa production dish/pricing vì EC5-06 Part 2 chỉ ràng buộc AI Safety/Resilience/Coverage.
+
+### 9.4. Cách tái hiện test data
+
+- Database: SQLite in-memory qua `backend/tests/conftest.py` (`db_engine`, `db_session`, `client`)
+- Seed: `_seed_allergen_catalog()` tạo consumer + store APPROVED + 4 dishes (1 safe, 3 unsafe với EXPLICIT/INFERRED/base_allergens)
+- Preferences: `_set_consumer_preferences()` thiết lập `excluded_allergens` cho consumer
+- Auth: JWT access token qua `create_access_token(user.id)`
+
+### 9.5. Cách chạy test
+
+```bash
+cd backend
+.venv\Scripts\activate
+pip install -r requirements.txt
+
+# Chạy test Allergen Invariant (mới tạo)
+pytest tests/integration/test_allergen_invariant.py -v
+
+# Chạy test ML & Recommendations (mở rộng)
+pytest tests/integration/test_api_ml.py tests/integration/test_api_recommendations.py -v
+
+# Chạy toàn bộ backend suite với coverage
+pytest tests/ --cov=app --cov-report=term-missing --cov-fail-under=80 -v
+```
+
+### 9.6. Các trường hợp chưa test được (phần 2)
+
+| Trường hợp | Lý do |
+|-----------|-------|
+| Live SLA benchmark với real Gemini (`RUN_LIVE_SLA=1`) | Cần API key thực, tốn quota, chạy trong UAT |
+| Coverage baseline số liệu thực tế | Chưa chạy coverage gate `--cov-fail-under=80` trong phiên xác minh này |
+| Frontend Vitest coverage | Chưa có test runner frontend (phần khác) |
+| Benchmark P50/P95 Quick-Post live Gemini | NOT MEASURED — không gọi Gemini thật |
+| Benchmark P50/P95 Recommendation live Gemini | NOT MEASURED — không gọi Gemini thật |
+| Deterministic fallback latency P50/P95 | Không ghi P50/P95; test hiện tại chỉ assert mocked fallback `< 300ms` và đã PASS |
+
+---
+
+*Cập nhật cuối cùng: 2026-12-05 — Phần 2 (EC5-06) đã triển khai và verify targeted tests. Targeted 72/72 PASS; toàn bộ suite 523/524 PASS, với một failure pricing ngoài scope; coverage và live Gemini benchmark chưa đo.*
