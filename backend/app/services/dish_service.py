@@ -194,12 +194,23 @@ class DishService:
         original_price = Decimal(str(dish_data.get("original_price") or menu_item.original_price))
         override_raw = dish_data.get("override_discounted_price")
         override_price = Decimal(str(override_raw)) if override_raw is not None else None
-        rescue_price, rule_price, _ = cls.calculate_time_shifted_discount(
-            original_price=original_price,
-            pickup_start_time=pickup_start,
-            pickup_end_time=pickup_end,
-            override_discounted_price=override_price,
-            rule_discount_start_time=rule_start,
+        # Guardrail #5: deterministic rule-based prices. rescue_price is always
+        # -50% (giờ vàng) and rule_discount_price is always -70% (giờ chót),
+        # independent of whether the rush window is currently active.  The
+        # currently-active price is computed dynamically in serialize_dish().
+        if override_price is not None:
+            if override_price <= 0 or override_price > original_price:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=(
+                        "Override price must be greater than zero and no higher than original price"
+                    ),
+                )
+        rescue_price = (original_price * Decimal("0.50")).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        rule_price = (original_price * Decimal("0.30")).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
         )
         if override_price is not None:
             rescue_price = override_price
