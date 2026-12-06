@@ -64,7 +64,7 @@ class UserPreferenceBase(BaseModel):
         Field(
             default_factory=list,
             description=(
-                "Hard SQL filter list of allergens to avoid " "(e.g. ['Đậu phộng', 'Hải sản'])"
+                "Hard SQL filter list of allergens to avoid (e.g. ['Đậu phộng', 'Hải sản'])"
             ),
         ),
     ]
