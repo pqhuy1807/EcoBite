@@ -1,5 +1,6 @@
 """Integration tests for AI Feature 2 recommendation endpoints."""
 
+import time as _time
 from datetime import time
 from decimal import Decimal
 from typing import Any
@@ -266,8 +267,6 @@ async def test_semantic_search_unauthorized(client: AsyncClient) -> None:
 # Resilience / Fault-Injection: missing key, timeout, 429, network, schema
 # --------------------------------------------------------------------------- #
 
-import time as _time
-
 
 @pytest.mark.asyncio
 async def test_personalized_missing_gemini_key_falls_back_200(
@@ -313,6 +312,7 @@ async def test_personalized_gemini_timeout_falls_back_200(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Gemini timeout must degrade to deterministic 200 fallback, never 500."""
+
     class SlowGemini:
         async def generate_content(self, *, model, contents, config):
             raise TimeoutError("gemini timeout")
@@ -352,11 +352,13 @@ async def test_personalized_gemini_malformed_schema_falls_back_200(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Gemini returning invalid JSON/schema must degrade to 200 fallback."""
+
     class BadSchemaGemini:
         async def generate_content(self, *, model, contents, config):
             class FakeResp:
                 parsed = None
                 text = "{not valid json"
+
             return FakeResp()
 
     monkeypatch.setattr(
@@ -446,6 +448,7 @@ async def test_semantic_search_gemini_error_falls_back_200(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Gemini error during semantic extraction must fall back to 200."""
+
     class ErrorGemini:
         async def generate_content(self, *, model, contents, config):
             raise ConnectionError("network down")
@@ -500,6 +503,9 @@ async def test_no_500_under_any_ai_fault(
             resp = await client.post(path, headers=consumer["headers"], json=json_body)
 
         assert resp.status_code != 500, f"{method} {path} returned 500: {resp.text}"
-        assert resp.status_code in (200, 401, 403, 422), (
-            f"{method} {path} unexpected {resp.status_code}"
-        )
+        assert resp.status_code in (
+            200,
+            401,
+            403,
+            422,
+        ), f"{method} {path} unexpected {resp.status_code}"
