@@ -12,6 +12,7 @@ Covers:
 from __future__ import annotations
 
 import importlib
+import time as _time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from decimal import Decimal
@@ -569,6 +570,7 @@ async def test_parse_dish_nlp_output_hands_off_directly_to_dishes_batch_201(
 # Resilience / Fault-Injection: Missing API key, 429, network, provider error
 # --------------------------------------------------------------------------- #
 
+
 async def test_parse_dish_nlp_missing_gemini_key_returns_503(
     client: AsyncClient,
     db_session: AsyncSession,
@@ -690,8 +692,6 @@ async def test_parse_dish_nlp_invalid_json_returns_503(
 # --------------------------------------------------------------------------- #
 # SLA benchmark: deterministic fallback must be fast (< 300ms)
 # --------------------------------------------------------------------------- #
-
-import time as _time
 
 
 @pytest.mark.asyncio

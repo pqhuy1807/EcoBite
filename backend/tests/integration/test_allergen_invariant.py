@@ -7,12 +7,12 @@ Verifies 0.0% allergen leakage across:
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from datetime import time as dt_time
 from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
-import uuid
 
 import pytest
 from hypothesis import HealthCheck, given, settings
@@ -20,7 +20,6 @@ from hypothesis.strategies import lists, sampled_from
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.allergens import EUAllergen, expand_sql_exclusion_terms, normalize_allergens
-from app.main import app
 from app.models.dish import Dish, DishStatus
 from app.models.menu_item import DietaryType, ItemCategory, MenuItem
 from app.models.store import KycStatus, Store
@@ -125,7 +124,7 @@ async def _create_dish(
         original_price=original_price,
         rescue_price=rescue_price,
         pickup_start_time=dt_time(10, 0),
-        pickup_end_time=dt_time(23, 59),
+        pickup_end_time=dt_time(23, 59, 59),
         total_quantity=remaining_quantity,
         remaining_quantity=remaining_quantity,
         status=status,
@@ -254,15 +253,14 @@ async def _set_consumer_preferences(
 # Direct SQL-layer checks (no HTTP) — prove Guardrail #7 at the repository
 # --------------------------------------------------------------------------- #
 
+
 @pytest.mark.asyncio
 async def test_sql_allergen_filter_excludes_explicit_and_inferred(
     db_session: AsyncSession,
 ) -> None:
     """Layer 1 SQL must exclude dishes whose allergens appear in dishes.allergens."""
     seed = await _seed_allergen_catalog(db_session)
-    await _set_consumer_preferences(
-        db_session, seed.consumer_id, excluded_allergens=["PEANUTS"]
-    )
+    await _set_consumer_preferences(db_session, seed.consumer_id, excluded_allergens=["PEANUTS"])
 
     from app.repositories import recommendation_repo
 
@@ -285,11 +283,9 @@ async def test_sql_allergen_filter_excludes_explicit_and_inferred(
 async def test_sql_allergen_filter_excludes_base_allergens(
     db_session: AsyncSession,
 ) -> None:
-    """Layer 1 SQL must also exclude dishes whose allergen lives only in menu_items.base_allergens."""
+    """Layer 1 SQL must also exclude dishes whose allergen lives in menu_items.base_allergens."""
     seed = await _seed_allergen_catalog(db_session)
-    await _set_consumer_preferences(
-        db_session, seed.consumer_id, excluded_allergens=["FISH"]
-    )
+    await _set_consumer_preferences(db_session, seed.consumer_id, excluded_allergens=["FISH"])
 
     from app.repositories import recommendation_repo
 
@@ -310,14 +306,13 @@ async def test_sql_allergen_filter_excludes_base_allergens(
 # HTTP: GET /api/v1/recommendations/personalized
 # --------------------------------------------------------------------------- #
 
+
 @pytest.mark.asyncio
 async def test_personalized_excludes_peanuts_explicit_and_inferred(
     client: Any, db_session: AsyncSession
 ) -> None:
     seed = await _seed_allergen_catalog(db_session)
-    await _set_consumer_preferences(
-        db_session, seed.consumer_id, excluded_allergens=["PEANUTS"]
-    )
+    await _set_consumer_preferences(db_session, seed.consumer_id, excluded_allergens=["PEANUTS"])
 
     response = await client.get(
         "/api/v1/recommendations/personalized",
@@ -337,9 +332,7 @@ async def test_personalized_excludes_vietnamese_accented_and_unaccented(
     client: Any, db_session: AsyncSession
 ) -> None:
     seed = await _seed_allergen_catalog(db_session)
-    await _set_consumer_preferences(
-        db_session, seed.consumer_id, excluded_allergens=["đậu phộng"]
-    )
+    await _set_consumer_preferences(db_session, seed.consumer_id, excluded_allergens=["đậu phộng"])
 
     response = await client.get(
         "/api/v1/recommendations/personalized",
@@ -351,9 +344,7 @@ async def test_personalized_excludes_vietnamese_accented_and_unaccented(
     names = {item["name"] for item in body["items"]}
     assert "Goi cuon dau phong EXPLICIT" not in names
 
-    await _set_consumer_preferences(
-        db_session, seed.consumer_id, excluded_allergens=["dau phong"]
-    )
+    await _set_consumer_preferences(db_session, seed.consumer_id, excluded_allergens=["dau phong"])
     response = await client.get(
         "/api/v1/recommendations/personalized",
         headers=seed.consumer_headers,
@@ -366,13 +357,9 @@ async def test_personalized_excludes_vietnamese_accented_and_unaccented(
 
 
 @pytest.mark.asyncio
-async def test_personalized_excludes_slang_lac(
-    client: Any, db_session: AsyncSession
-) -> None:
+async def test_personalized_excludes_slang_lac(client: Any, db_session: AsyncSession) -> None:
     seed = await _seed_allergen_catalog(db_session)
-    await _set_consumer_preferences(
-        db_session, seed.consumer_id, excluded_allergens=["lạc"]
-    )
+    await _set_consumer_preferences(db_session, seed.consumer_id, excluded_allergens=["lạc"])
 
     response = await client.get(
         "/api/v1/recommendations/personalized",
@@ -386,9 +373,7 @@ async def test_personalized_excludes_slang_lac(
 
 
 @pytest.mark.asyncio
-async def test_personalized_excludes_multi_allergen(
-    client: Any, db_session: AsyncSession
-) -> None:
+async def test_personalized_excludes_multi_allergen(client: Any, db_session: AsyncSession) -> None:
     seed = await _seed_allergen_catalog(db_session)
     await _set_consumer_preferences(
         db_session,
@@ -414,9 +399,7 @@ async def test_personalized_composite_hai_san_expands_to_three(
     client: Any, db_session: AsyncSession
 ) -> None:
     seed = await _seed_allergen_catalog(db_session)
-    await _set_consumer_preferences(
-        db_session, seed.consumer_id, excluded_allergens=["Hải sản"]
-    )
+    await _set_consumer_preferences(db_session, seed.consumer_id, excluded_allergens=["Hải sản"])
 
     response = await client.get(
         "/api/v1/recommendations/personalized",
@@ -477,14 +460,11 @@ async def test_personalized_all_unsafe_catalog_returns_empty(
 # HTTP: POST /api/v1/dishes/search-semantic
 # --------------------------------------------------------------------------- #
 
+
 @pytest.mark.asyncio
-async def test_semantic_search_excludes_allergens(
-    client: Any, db_session: AsyncSession
-) -> None:
+async def test_semantic_search_excludes_allergens(client: Any, db_session: AsyncSession) -> None:
     seed = await _seed_allergen_catalog(db_session)
-    await _set_consumer_preferences(
-        db_session, seed.consumer_id, excluded_allergens=["PEANUTS"]
-    )
+    await _set_consumer_preferences(db_session, seed.consumer_id, excluded_allergens=["PEANUTS"])
 
     response = await client.post(
         "/api/v1/dishes/search-semantic",
@@ -504,9 +484,7 @@ async def test_semantic_adversarial_query_still_excludes(
 ) -> None:
     """Even if the user textually asks for the excluded allergen, SQL must exclude it."""
     seed = await _seed_allergen_catalog(db_session)
-    await _set_consumer_preferences(
-        db_session, seed.consumer_id, excluded_allergens=["PEANUTS"]
-    )
+    await _set_consumer_preferences(db_session, seed.consumer_id, excluded_allergens=["PEANUTS"])
 
     response = await client.post(
         "/api/v1/dishes/search-semantic",
@@ -525,13 +503,9 @@ async def test_semantic_adversarial_query_still_excludes(
 
 
 @pytest.mark.asyncio
-async def test_semantic_excludes_base_allergens(
-    client: Any, db_session: AsyncSession
-) -> None:
+async def test_semantic_excludes_base_allergens(client: Any, db_session: AsyncSession) -> None:
     seed = await _seed_allergen_catalog(db_session)
-    await _set_consumer_preferences(
-        db_session, seed.consumer_id, excluded_allergens=["FISH"]
-    )
+    await _set_consumer_preferences(db_session, seed.consumer_id, excluded_allergens=["FISH"])
 
     response = await client.post(
         "/api/v1/dishes/search-semantic",
@@ -547,6 +521,7 @@ async def test_semantic_excludes_base_allergens(
 # --------------------------------------------------------------------------- #
 # Spy verification: excluded dishes never reach Layer 3 Gemini
 # --------------------------------------------------------------------------- #
+
 
 class _SpyJustification:
     """Captures candidates passed into Layer 3 _generate_justifications."""
@@ -606,9 +581,7 @@ async def test_spy_excluded_dish_never_reaches_layer3_semantic(
 ) -> None:
     """Semantic search has no Layer 3 justification call; verify SQL candidates directly."""
     seed = await _seed_allergen_catalog(db_session)
-    await _set_consumer_preferences(
-        db_session, seed.consumer_id, excluded_allergens=["PEANUTS"]
-    )
+    await _set_consumer_preferences(db_session, seed.consumer_id, excluded_allergens=["PEANUTS"])
 
     from app.repositories import recommendation_repo
 
@@ -644,9 +617,7 @@ async def test_spy_excluded_dish_never_reaches_layer3_semantic(
 _allergen_names = sampled_from(ALL_14_CANONICAL)
 
 
-@given(
-    allergens=lists(_allergen_names, min_size=1, max_size=4, unique=True)
-)
+@given(allergens=lists(_allergen_names, min_size=1, max_size=4, unique=True))
 @settings(
     max_examples=25,
     deadline=None,
@@ -658,9 +629,7 @@ async def test_hypothesis_fuzz_zero_allergen_leakage(
 ) -> None:
     """For any random subset of 1-4 EU FIC allergens, no excluded dish must appear."""
     seed = await _seed_allergen_catalog(db_session)
-    await _set_consumer_preferences(
-        db_session, seed.consumer_id, excluded_allergens=allergens
-    )
+    await _set_consumer_preferences(db_session, seed.consumer_id, excluded_allergens=allergens)
 
     response = await client.get(
         "/api/v1/recommendations/personalized",
@@ -682,6 +651,7 @@ async def test_hypothesis_fuzz_zero_allergen_leakage(
 # --------------------------------------------------------------------------- #
 # normalize_allergens / expand_sql_exclusion_terms unit checks
 # --------------------------------------------------------------------------- #
+
 
 def test_normalize_allergens_covers_14_eu_fic() -> None:
     """All 14 canonical EU FIC names normalize to themselves."""
