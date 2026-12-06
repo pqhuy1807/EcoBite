@@ -162,10 +162,10 @@ Số liệu P50/P95 được ghi vào bảng sau sau khi chạy thực nghiệm:
 | Giai đoạn | Hành động | File liên quan | Trạng thái |
 |-----------|-----------|----------------|------------|
 | 1 | Thêm `pytest-cov` vào `backend/requirements.txt` | `backend/requirements.txt` | ✅ Đã làm (T002) |
-| 2 | Chạy `pytest tests/ --cov=app --cov-report=term-missing` để lấy baseline | — | Đang làm (Verification) |
-| 3 | Xác định các file/service có coverage thấp (< 80%) | `app/services/`, `app/repositories/`, `app/api/` | Chưa làm |
-| 4 | Viết unit test bổ sung cho các gap coverage | `tests/unit/`, `tests/integration/` | Chưa làm (T026) |
-| 5 | Chạy lại cho đến khi `--cov-fail-under=80` pass | — | Chưa làm (T026) |
+| 2 | Chạy `pytest tests/ --cov=app --cov-report=term-missing` để lấy baseline | — | ✅ Đã verify Part 3 |
+| 3 | Xác định các file/service có coverage thấp (< 80%) | `app/services/`, `app/repositories/`, `app/api/` | ✅ Đã làm |
+| 4 | Viết unit test bổ sung cho các gap coverage | `tests/unit/`, `tests/integration/` | Chưa thuộc baseline, chưa triển khai thêm test |
+| 5 | Chạy lại cho đến khi `--cov-fail-under=80` pass | — | Không có gate cấu hình; baseline đã đo thực tế |
 
 ### 5.3. Bảng coverage baseline (sẽ điền sau khi chạy)
 
@@ -253,7 +253,7 @@ pytest tests/integration/test_allergen_invariant.py -v
 | T023 | [P] [US3] | Implement `test_allergen_invariant.py` | ✅ Đã verify |
 | T024 | [P] [US3] | Mở rộng `test_api_ml.py` fault-injection + SLA | ✅ Đã verify |
 | T025 | [P] [US3] | Mở rộng `test_api_recommendations.py` fault-injection + SLA | ✅ Đã verify |
-| T026 | [US3] | Chạy coverage `>= 80%`, ghi số liệu vào file này | ⏳ Phần 2 |
+| T026 | [US3] | Chạy coverage `>= 80%`, ghi số liệu vào file này | ✅ Đã verify Part 3 |
 
 ---
 
@@ -317,18 +317,17 @@ Danh sách test trong `test_allergen_invariant.py`:
 | `test_api_ml.py` | 27 | 27 | 0 | PASS |
 | `test_api_recommendations.py` | 14 | 14 | 0 | PASS |
 | 3 nhóm Part 2 targeted | 72 | 72 | 0 | PASS |
-| Full backend suite | 524 | 523 | 1 | FAIL do một test pricing ngoài scope |
+| Full backend suite | 541 | 541 | 0 | PASS; rerun cuối 541/541 |
 
 Warning thực tế:
 - `PytestWarning: Unknown config option: asyncio_default_fixture_loop_scope`
-- Full suite duration: 275.15 giây.
+- Full suite rerun cuối: 94.12 giây.
 
-Lỗi ngoài scope phát hiện:
+Kết quả lịch sử từng phát hiện:
 - `tests/integration/test_api_dishes.py::test_create_dish_grounds_menu_data_and_calculates_prices`
-- Kết quả: `rescue_price` = `13500.00`, expected = `22500.00`.
-- `rule_discount_price` = `13500.00` là giá rule 30%.
-- Nguyên nhân cần xác nhận: logic trong `DishService.calculate_time_shifted_discount()` và `_build_dish()` phụ thuộc thời gian chạy; việc tạo món trong khung giờ chót hiện có thể ghi giá rush vào field `rescue_price`.
-- Phạm vi đã dừng: không sửa production dish/pricing vì EC5-06 Part 2 chỉ ràng buộc AI Safety/Resilience/Coverage.
+- Một run cũ nhận `rescue_price = 13500.00` thay vì `22500.00`.
+- Commit `ae55980 fix(dish): keep rescue_price at -50% and rule_discount_price at -70% regardless of rush window` đã sửa pricing trước rerun hiện tại.
+- Rerun hiện tại: test dish/pricing pass và toàn bộ backend suite pass 541/541.
 
 ### 9.4. Cách tái hiện test data
 
@@ -359,203 +358,251 @@ pytest tests/ --cov=app --cov-report=term-missing --cov-fail-under=80 -v
 | Trường hợp | Lý do |
 |-----------|-------|
 | Live SLA benchmark với real Gemini (`RUN_LIVE_SLA=1`) | Cần API key thực, tốn quota, chạy trong UAT |
-| Coverage baseline số liệu thực tế | Chưa chạy coverage gate `--cov-fail-under=80` trong phiên xác minh này |
-| Frontend Vitest coverage | Chưa có test runner frontend (phần khác) |
+| Coverage baseline số liệu thực tế | ✅ Đã đo Backend 91%; lệnh coverage JSON đã hoàn thành |
+| Frontend Vitest coverage | ✅ Đã chạy; statements 34.89%, branches 35.64%, functions 33.07%, lines 35.62% |
 | Benchmark P50/P95 Quick-Post live Gemini | NOT MEASURED — không gọi Gemini thật |
 | Benchmark P50/P95 Recommendation live Gemini | NOT MEASURED — không gọi Gemini thật |
 | Deterministic fallback latency P50/P95 | Không ghi P50/P95; test hiện tại chỉ assert mocked fallback `< 300ms` và đã PASS |
 
 ---
 
-*Cập nhật cuối cùng: 2026-12-05 — Phần 2 (EC5-06) đã triển khai và verify targeted tests. Targeted 72/72 PASS; toàn bộ suite 523/524 PASS, với một failure pricing ngoài scope; coverage và live Gemini benchmark chưa đo.*
+*Cập nhật Part 2: 2026-12-06 — Targeted 72/72 PASS; rerun full backend cuối cùng 541/541 PASS. Live Gemini benchmark vẫn NOT MEASURED.*
 
 ---
 
 ## Coverage Baseline – 05–06/12
 
-> Đây là số liệu đo trong phiên Part 3; mục này thay thế các placeholder coverage ở những phần trên. Không có dependency, source code, test, hay coverage config nào được sửa trong quá trình đo.
+> Đây là baseline thực tế trên HEAD hiện tại (06/12/2026). Dữ liệu được lấy từ rerun cuối: Backend `541 passed`; Frontend coverage từ Vitest V8. Không thay đổi source, test, package manifest, lockfile hoặc coverage config.
 
 ### 5.1 Backend Coverage Baseline
 
 **Môi trường và cấu hình**
 
-| Thuộc tính | Giá trị đo/kiểm tra |
+| Thuộc tính | Giá trị thực tế |
 |---|---|
 | Interpreter | `backend\.venv\Scripts\python.exe`, Python 3.11.9 |
 | pytest | 8.2.2 |
 | pytest-cov | 5.0.0 |
 | coverage.py | 7.18.0 |
-| Coverage source | `app`, theo CLI `--cov=app` |
+| Source | `app` qua `--cov=app` |
 | Branch coverage | Không bật (`branch: False`) |
-| Threshold cấu hình | Không có; coverage.py `fail_under=0.0`. Mục tiêu dự án 80% là tiêu chí đánh giá, không phải gate của lệnh |
-| Omit/include và exclusions riêng | Không cấu hình. Coverage.py mặc định loại các dòng `pragma: no cover`, `TYPE_CHECKING`, và ellipsis theo `exclude_list` mặc định |
-| Config files | Không có `pytest.ini`, `setup.cfg`, `.coveragerc`, `tox.ini`; `pyproject.toml` có pytest/ruff/mypy nhưng không có section coverage |
-| File dữ liệu coverage | `.coverage` đã tồn tại trước khi đo; phép đo dùng file tạm riêng và xóa file tạm sau đó để giữ nguyên dữ liệu cũ |
+| Threshold cấu hình | Không có; coverage.py `fail_under=0.0`. Mục tiêu 80% chỉ được dùng để đánh giá |
+| File config | Chỉ `backend/pyproject.toml`; không có pytest.ini, setup.cfg, .coveragerc hoặc tox.ini |
 
-**Lệnh đo:** từ `backend`:
+**Lệnh Backend coverage:**
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests/ --cov=app --cov-report=term-missing
+Set-Location C:\EcoBite\backend
+.\.venv\Scripts\python.exe -m pytest tests/ --cov=app --cov-report=term-missing --cov-report=json:coverage.json
 ```
 
-**Kết quả:** Coverage report được tạo; suite trong lần đo này có **523 passed, 1 failed, 0 skipped, 0 errors**, trong 319.96 giây. Tổng coverage `app`: **90%**, 3,814 statements, 398 missed. Failure là `tests/integration/test_api_dishes.py::test_create_dish_grounds_menu_data_and_calculates_prices` (actual `rescue_price=13500.00`, expected `22500.00`). Coverage được đo trên lần chạy có failure, nên đây là kết quả coverage thực tế nhưng không phải một lần chạy suite xanh.
+**Kết quả rerun:** 541 tests pass, 0 fail, 3 warnings. Coverage: **91%**, 4,020 statements, 344 missing lines.
 
-Coverage theo từng file/module (cột `Missing` là line numbers từ report):
+**Per-file Backend coverage**
 
-| Module/file | Statements | Missing | Coverage | Missing lines |
+| Module/File | Statements | Missing | Coverage | Missing lines |
 |---|---:|---:|---:|---|
 | `app/__init__.py` | 0 | 0 | 100% | — |
 | `app/api/__init__.py` | 0 | 0 | 100% | — |
-| `app/api/deps.py` | 82 | 15 | 82% | 47, 50-51, 55, 120-121, 132, 140-141, 147-155 |
+| `app/api/deps.py` | 82 | 15 | 82% | 47, 50, 51, 55, 120, 121, 132, 140, 141, 147, 148, 149, 150, 151, 155 |
 | `app/api/v1/__init__.py` | 0 | 0 | 100% | — |
 | `app/api/v1/endpoints/__init__.py` | 0 | 0 | 100% | — |
-| `app/api/v1/endpoints/auth.py` | 43 | 9 | 79% | 24-28, 51-52, 64, 70-76, 91 |
+| `app/api/v1/endpoints/auth.py` | 43 | 9 | 79% | 24, 28, 51, 52, 64, 70, 71, 76, 91 |
 | `app/api/v1/endpoints/dishes.py` | 22 | 3 | 86% | 50, 61, 73 |
 | `app/api/v1/endpoints/gamification.py` | 24 | 0 | 100% | — |
 | `app/api/v1/endpoints/menu.py` | 20 | 0 | 100% | — |
-| `app/api/v1/endpoints/ml.py` | 29 | 8 | 72% | 59-75 |
+| `app/api/v1/endpoints/ml.py` | 29 | 8 | 72% | 59, 60, 64, 65, 69, 70, 74, 75 |
 | `app/api/v1/endpoints/orders.py` | 38 | 2 | 95% | 46, 145 |
-| `app/api/v1/endpoints/payments.py` | 29 | 4 | 86% | 27, 105-107 |
+| `app/api/v1/endpoints/payments.py` | 29 | 1 | 97% | 27 |
 | `app/api/v1/endpoints/recommendations.py` | 21 | 2 | 90% | 91, 124 |
 | `app/api/v1/endpoints/reviews.py` | 18 | 1 | 94% | 40 |
 | `app/api/v1/endpoints/stores.py` | 37 | 0 | 100% | — |
-| `app/api/v1/endpoints/users.py` | 26 | 4 | 85% | 44-54, 99 |
+| `app/api/v1/endpoints/users.py` | 26 | 4 | 85% | 44, 45, 54, 99 |
 | `app/api/v1/router.py` | 14 | 0 | 100% | — |
 | `app/core/__init__.py` | 0 | 0 | 100% | — |
 | `app/core/allergens.py` | 72 | 2 | 97% | 184, 187 |
-| `app/core/config.py` | 78 | 9 | 88% | 84, 108-113, 150, 155 |
+| `app/core/config.py` | 103 | 18 | 83% | 21, 22, 23, 24, 25, 26, 131, 132, 133, 134, 158, 159, 160, 161, 162, 163, 200, 205 |
 | `app/core/logging.py` | 10 | 0 | 100% | — |
-| `app/core/redis.py` | 38 | 0 | 100% | — |
+| `app/core/redis.py` | 51 | 1 | 98% | 106 |
 | `app/core/security.py` | 22 | 0 | 100% | — |
 | `app/db/__init__.py` | 0 | 0 | 100% | — |
 | `app/db/base.py` | 5 | 0 | 100% | — |
-| `app/db/seed.py` | 115 | 12 | 90% | 1199-1204, 1213-1216, 1771-1773, 1777 |
-| `app/db/session.py` | 15 | 6 | 60% | 36-41 |
-| `app/main.py` | 37 | 4 | 89% | 34-41, 94 |
+| `app/db/seed.py` | 115 | 12 | 90% | 1199, 1200, 1201, 1202, 1203, 1204, 1213, 1216, 1771, 1772, 1773, 1777 |
+| `app/db/session.py` | 15 | 6 | 60% | 36, 37, 38, 39, 40, 41 |
+| `app/main.py` | 37 | 4 | 89% | 34, 40, 41, 94 |
 | `app/models/__init__.py` | 9 | 0 | 100% | — |
 | `app/models/dish.py` | 46 | 0 | 100% | — |
 | `app/models/gamification.py` | 48 | 0 | 100% | — |
 | `app/models/interaction.py` | 41 | 0 | 100% | — |
 | `app/models/menu_item.py` | 37 | 0 | 100% | — |
-| `app/models/order.py` | 102 | 6 | 94% | 237-238, 243, 249, 255, 261 |
-| `app/models/store.py` | 40 | 2 | 95% | 38-39 |
+| `app/models/order.py` | 102 | 6 | 94% | 237, 238, 243, 249, 255, 261 |
+| `app/models/store.py` | 40 | 2 | 95% | 38, 39 |
 | `app/models/user.py` | 49 | 0 | 100% | — |
 | `app/repositories/__init__.py` | 5 | 0 | 100% | — |
-| `app/repositories/dish_repo.py` | 58 | 18 | 69% | 21-25, 35-45, 54-61, 84, 167 |
-| `app/repositories/gamification_repo.py` | 70 | 3 | 96% | 66, 193-194 |
-| `app/repositories/menu_repo.py` | 33 | 2 | 94% | 83-84 |
-| `app/repositories/order_repo.py` | 70 | 12 | 83% | 124, 181-194, 229, 232 |
-| `app/repositories/payment_repo.py` | 41 | 26 | 37% | 55-74, 88-99, 113-119, 139-153, 167-175 |
+| `app/repositories/dish_repo.py` | 58 | 20 | 66% | 21, 22, 23, 24, 25, 35, 44, 45, 54, 55, 56, 57, 58, 59, 60, 61, 84, 144, 164, 167 |
+| `app/repositories/gamification_repo.py` | 70 | 4 | 94% | 66, 120, 193, 194 |
+| `app/repositories/menu_repo.py` | 33 | 2 | 94% | 83, 84 |
+| `app/repositories/order_repo.py` | 89 | 8 | 91% | 124, 185, 229, 232, 274, 277, 309, 312 |
+| `app/repositories/payment_repo.py` | 41 | 20 | 51% | 69, 70, 74, 88, 98, 99, 113, 118, 119, 139, 141, 142, 144, 145, 147, 148, 149, 151, 153, 175 |
 | `app/repositories/preference_repo.py` | 28 | 1 | 96% | 70 |
-| `app/repositories/qr_token_repo.py` | 44 | 5 | 89% | 42, 65-71, 105 |
-| `app/repositories/recommendation_repo.py` | 83 | 9 | 89% | 68, 97, 188-202 |
+| `app/repositories/qr_token_repo.py` | 44 | 4 | 91% | 42, 65, 70, 71 |
+| `app/repositories/recommendation_repo.py` | 83 | 9 | 89% | 68, 97, 188, 189, 190, 191, 193, 201, 202 |
 | `app/repositories/review_repo.py` | 46 | 1 | 98% | 74 |
-| `app/repositories/store_repo.py` | 80 | 8 | 90% | 39-40, 157-174 |
+| `app/repositories/store_repo.py` | 80 | 8 | 90% | 39, 40, 157, 161, 162, 164, 173, 174 |
 | `app/repositories/user_repo.py` | 15 | 1 | 93% | 14 |
 | `app/schemas/__init__.py` | 12 | 0 | 100% | — |
 | `app/schemas/dish.py` | 92 | 3 | 97% | 92, 126, 131 |
 | `app/schemas/gamification.py` | 60 | 0 | 100% | — |
 | `app/schemas/interaction.py` | 32 | 0 | 100% | — |
 | `app/schemas/menu_item.py` | 33 | 0 | 100% | — |
-| `app/schemas/nlp.py` | 59 | 0 | 100% | — |
+| `app/schemas/nlp.py` | 67 | 0 | 100% | — |
 | `app/schemas/order.py` | 105 | 0 | 100% | — |
 | `app/schemas/payment.py` | 28 | 0 | 100% | — |
 | `app/schemas/recommendation.py` | 40 | 0 | 100% | — |
 | `app/schemas/store.py` | 57 | 0 | 100% | — |
 | `app/schemas/token.py` | 23 | 0 | 100% | — |
-| `app/schemas/user.py` | 38 | 4 | 89% | 23, 47-49 |
+| `app/schemas/user.py` | 38 | 4 | 89% | 23, 47, 48, 49 |
 | `app/schemas/user_preference.py` | 66 | 5 | 92% | 23, 29, 46, 106, 113 |
 | `app/services/__init__.py` | 6 | 0 | 100% | — |
 | `app/services/allergen_filter_service.py` | 36 | 2 | 94% | 46, 73 |
-| `app/services/auth.py` | 37 | 10 | 73% | 48-50, 56-58, 68, 70-71, 75 |
+| `app/services/auth.py` | 37 | 10 | 73% | 48, 49, 50, 56, 57, 58, 68, 70, 71, 75 |
 | `app/services/discovery.py` | 37 | 0 | 100% | — |
-| `app/services/dish_service.py` | 124 | 7 | 94% | 90, 108, 139, 153, 242, 266-267 |
-| `app/services/gamification_service.py` | 65 | 13 | 80% | 52, 110, 115, 120, 132-138, 159-163 |
+| `app/services/dish_service.py` | 128 | 7 | 95% | 90, 108, 139, 153, 253, 277, 278 |
+| `app/services/gamification_service.py` | 65 | 2 | 97% | 52, 134 |
 | `app/services/menu_service.py` | 33 | 1 | 97% | 81 |
-| `app/services/order_service.py` | 254 | 96 | 62% | 63, 77, 144, 174-200, 250-294, 339-358, 370, 376, 384, 392, 400-419, 436, 472, 481, 488, 498, 504, 518-577, 615, 630 |
-| `app/services/payment_service.py` | 149 | 18 | 88% | 67, 80, 87, 98, 107-109, 176, 231-232, 241-242, 264-265, 373-381, 402-408 |
-| `app/services/qr_service.py` | 110 | 14 | 87% | 100, 114-115, 125, 135-136, 143, 192-196, 253, 259 |
-| `app/services/quick_post_service.py` | 195 | 24 | 88% | 83-98, 112-123, 154-155, 466 |
-| `app/services/recommendation_service.py` | 278 | 22 | 92% | 109-113, 261, 295, 307, 373, 377, 412, 416, 439-451, 516-517, 641, 643, 653 |
-| `app/services/review_service.py` | 47 | 4 | 91% | 122-124, 128 |
+| `app/services/order_service.py` | 254 | 43 | 83% | 63, 77, 184, 190, 191, 200, 289, 290, 291, 292, 293, 294, 339, 340, 345, 346, 351, 353, 355, 356, 358, 370, 376, 384, 392, 400, 401, 405, 406, 407, 411, 412, 419, 436, 472, 481, 488, 498, 504, 526, 539, 615, 630 |
+| `app/services/payment_service.py` | 157 | 22 | 86% | 67, 80, 87, 98, 107, 109, 176, 231, 232, 241, 242, 264, 265, 344, 345, 350, 412, 413, 418, 439, 440, 445 |
+| `app/services/qr_service.py` | 110 | 14 | 87% | 100, 114, 115, 125, 135, 136, 143, 192, 193, 194, 195, 196, 253, 259 |
+| `app/services/quick_post_service.py` | 324 | 31 | 90% | 120, 121, 122, 157, 158, 159, 160, 161, 162, 185, 186, 191, 195, 197, 203, 204, 212, 213, 214, 218, 226, 285, 315, 328, 330, 371, 372, 593, 703, 793, 855 |
+| `app/services/recommendation_service.py` | 278 | 22 | 92% | 109, 110, 111, 112, 113, 261, 295, 307, 373, 377, 412, 416, 439, 440, 441, 442, 451, 516, 517, 641, 643, 653 |
+| `app/services/review_service.py` | 47 | 4 | 91% | 122, 123, 124, 128 |
 | `app/services/store_service.py` | 46 | 0 | 100% | — |
 | `app/services/user.py` | 12 | 0 | 100% | — |
-| **TOTAL** | **3814** | **398** | **90%** | — |
 
-**Modules dưới 80% (7/76):**
+**Modules dưới 80%**
 
-| Module/file | Coverage | Target | Status | Test gap nên xem xét | Priority |
+| Module/File | Coverage | Target | Status | Test gap | Priority |
 |---|---:|---:|---|---|---|
-| `app/api/v1/endpoints/auth.py` | 79% | 80% | BELOW TARGET | Bổ sung/đảm bảo các test nhánh JSON/form không hợp lệ và refresh-token response mapping ở các dòng còn thiếu. | HIGH |
-| `app/api/v1/endpoints/ml.py` | 72% | 80% | BELOW TARGET | Bổ sung/đảm bảo integration assertions đi qua từng exception-to-HTTP mapping còn thiếu. | HIGH |
-| `app/db/session.py` | 60% | 80% | BELOW TARGET | Kiểm tra exception trong dependency có rollback rồi re-raise, cùng lifecycle đóng session. | MEDIUM |
-| `app/repositories/dish_repo.py` | 69% | 80% | BELOW TARGET | Thêm coverage trực tiếp cho create/list/update và atomic decrement: quantity không hợp lệ, thiếu tồn kho, đủ tồn kho. | HIGH |
-| `app/repositories/payment_repo.py` | 37% | 80% | BELOW TARGET | Hiện chưa có test file trực tiếp cho repository; bổ sung unit/integration tests cho commit/flush, lookup có/không kết quả, verify missing/present. | HIGH |
-| `app/services/auth.py` | 73% | 80% | BELOW TARGET | Bổ sung các trường hợp refresh token sai type/subject, UUID không hợp lệ, user không tồn tại hoặc inactive. | HIGH |
-| `app/services/order_service.py` | 62% | 80% | BELOW TARGET | Bổ sung test theo các nhánh lifecycle, collision/retry, rollback và khôi phục tồn kho còn thiếu; module hiện đã có test service rộng nhưng vẫn còn nhiều dòng chưa chạy. | HIGH |
-
-Không có file có executable statements với coverage 0% trong report. Các file `__init__.py` có 0 statements được report 100%; không xem đây là chứng cứ test logic.
+| `app/api/v1/endpoints/auth.py` | 79% | 80% | BELOW TARGET | Invalid credentials, refresh type/subject, inactive-user branches | HIGH |
+| `app/api/v1/endpoints/ml.py` | 72% | 80% | BELOW TARGET | Quick-Post HTTP exception-to-response mappings | HIGH |
+| `app/db/session.py` | 60% | 80% | BELOW TARGET | Rollback and session-close exception lifecycle | MEDIUM |
+| `app/repositories/dish_repo.py` | 66% | 80% | BELOW TARGET | Atomic decrement, insufficient stock and batch persistence branches | HIGH |
+| `app/repositories/payment_repo.py` | 51% | 80% | BELOW TARGET | Repository lookup/create/verify branches and transaction results | HIGH |
+| `app/services/auth.py` | 73% | 80% | BELOW TARGET | Invalid credentials, refresh type/subject, inactive-user branches | HIGH |
 
 ### 5.2 Frontend Coverage Baseline
 
 **Môi trường và cấu hình**
 
-| Thuộc tính | Giá trị đo/kiểm tra |
+| Thuộc tính | Giá trị thực tế |
 |---|---|
 | Thư mục | `frontend` |
-| Node.js / npm | Node.js v24.18.0 / npm 11.16.0 |
+| Node.js / npm | v24.18.0 / 11.16.0 |
 | Vitest | 5.1.1 |
-| Coverage provider | V8; `@vitest/coverage-v8` 5.1.1 được khai báo trong `package.json` và lockfile |
-| Provider runtime | **Không cài trong `node_modules`** (`npm ls @vitest/coverage-v8` trả empty, exit 1) |
-| Include/exclude | `src/**/*.{ts,tsx}`; loại `src/**/*.d.ts` và `src/app/**/layout.tsx` |
+| Coverage provider | V8, `@vitest/coverage-v8` 5.1.1 |
+| Include | `src/**/*.{ts,tsx}` |
+| Exclude | `src/**/*.d.ts`, `src/app/**/layout.tsx` |
 | Reporters | `text`, `json-summary`, `html` |
 | Threshold | Không cấu hình |
 
-Có 56 file TS/TSX dưới `src/` và 13 file test frontend. Lệnh coverage không tạo report do provider còn thiếu; do đó statements, branches, functions, lines và per-file coverage đều **NOT MEASURED** — không coi các file không có report là 0%.
+**Lệnh Frontend coverage:**
 
-| File/component/service | Statements | Branches | Functions | Lines | Target | Status | Missing tests | Priority |
-|---|---:|---:|---:|---:|---:|---|---|---|
-| `frontend/src/**/*.{ts,tsx}` (include config) | NOT MEASURED | NOT MEASURED | NOT MEASURED | NOT MEASURED | 80% | BLOCKED | Cần khôi phục dependency đã được lock, rồi chạy lại `npm run test:coverage` để xác định gap theo file. | HIGH for auth/payment/allergen surfaces; remaining files not ranked |
+```powershell
+Set-Location C:\EcoBite\frontend
+npm run test:coverage
+```
 
-Các test hiện có chạy được 49/49 trên 13 test files; điều đó không thay thế coverage per-file. Ưu tiên coverage tiếp theo sau khi provider hoạt động: auth/API client, payment services/flows, allergen preferences, recommendation/semantic search và Quick-Post logic; phần trăm từng khu vực hiện chưa đo.
+**Kết quả:** 13 test files, 49 tests pass. Statements **34.89%**; Branches **35.64%**; Functions **33.07%**; Lines **35.62%**.
+
+| File | Statements | Branches | Functions | Lines | Target | Status | Priority |
+|---|---:|---:|---:|---:|---:|---|---|
+| `frontend/src/app/admin/page.tsx` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | LOW |
+| `frontend/src/app/green-points/page.tsx` | 78.68% | 79.20% | 73.91% | 80.00% | 80% | PASS | LOW |
+| `frontend/src/app/login/page.tsx` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | LOW |
+| `frontend/src/app/orders/page.tsx` | 40.47% | 49.05% | 23.40% | 41.88% | 80% | BELOW TARGET | MEDIUM |
+| `frontend/src/app/orders/vnpay-return/page.tsx` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | MEDIUM |
+| `frontend/src/app/page.tsx` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | LOW |
+| `frontend/src/app/payment/vnpay-return/page.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | 80% | PASS | HIGH |
+| `frontend/src/app/profile/preferences/page.tsx` | 0.00% | 100.00% | 0.00% | 0.00% | 80% | BELOW TARGET | LOW |
+| `frontend/src/app/register/page.tsx` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | LOW |
+| `frontend/src/app/store/dishes/page.tsx` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | MEDIUM |
+| `frontend/src/app/store/menu/page.tsx` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | MEDIUM |
+| `frontend/src/app/store/onboard/page.tsx` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | MEDIUM |
+| `frontend/src/app/store/verify-qr/page.tsx` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | MEDIUM |
+| `frontend/src/components/auth/AuthGuard.tsx` | 90.47% | 92.30% | 100.00% | 90.47% | 80% | PASS | HIGH |
+| `frontend/src/components/CountdownTimer.tsx` | 75.00% | 28.57% | 66.66% | 78.57% | 80% | BELOW TARGET | LOW |
+| `frontend/src/components/DishCard.tsx` | 72.72% | 73.68% | 66.66% | 72.72% | 80% | BELOW TARGET | LOW |
+| `frontend/src/components/OrderModal.tsx` | 78.84% | 61.90% | 70.00% | 81.63% | 80% | PASS | MEDIUM |
+| `frontend/src/components/preferences/AllergenPreferencesForm.tsx` | 90.76% | 78.94% | 77.27% | 92.06% | 80% | PASS | HIGH |
+| `frontend/src/components/quick-post/AllergenBadge.tsx` | 100.00% | 90.00% | 100.00% | 100.00% | 80% | PASS | HIGH |
+| `frontend/src/components/quick-post/QuickPostDraftEditor.tsx` | 62.37% | 72.46% | 59.18% | 66.66% | 80% | BELOW TARGET | HIGH |
+| `frontend/src/components/quick-post/VoiceQuickPostPanel.tsx` | 49.09% | 48.83% | 40.00% | 50.94% | 80% | BELOW TARGET | HIGH |
+| `frontend/src/components/radar/DynamicRadarMap.tsx` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | LOW |
+| `frontend/src/components/radar/RadarMap.tsx` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | LOW |
+| `frontend/src/components/recommendations/SmartRecommendationsCarousel.tsx` | 87.50% | 71.69% | 85.71% | 87.50% | 80% | PASS | HIGH |
+| `frontend/src/components/ReviewModal.tsx` | 91.07% | 89.74% | 78.57% | 90.90% | 80% | PASS | MEDIUM |
+| `frontend/src/components/search/SemanticSearchBar.tsx` | 75.00% | 68.57% | 75.00% | 75.00% | 80% | BELOW TARGET | LOW |
+| `frontend/src/components/ui/Badge.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | 80% | PASS | LOW |
+| `frontend/src/components/ui/BottomNavigation.tsx` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | LOW |
+| `frontend/src/components/ui/Button.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | 80% | PASS | LOW |
+| `frontend/src/components/ui/Card.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | 80% | PASS | LOW |
+| `frontend/src/components/ui/Input.tsx` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | LOW |
+| `frontend/src/components/ui/Modal.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | 80% | PASS | LOW |
+| `frontend/src/components/ui/Navbar.tsx` | 84.61% | 92.85% | 88.88% | 86.48% | 80% | PASS | LOW |
+| `frontend/src/components/ui/Toast.tsx` | 100.00% | 100.00% | 100.00% | 100.00% | 80% | PASS | LOW |
+| `frontend/src/hooks/useGeolocation.ts` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | MEDIUM |
+| `frontend/src/hooks/useVoiceRecorder.ts` | 72.90% | 66.66% | 87.50% | 73.68% | 80% | BELOW TARGET | MEDIUM |
+| `frontend/src/lib/allergens.ts` | 72.72% | 40.00% | 50.00% | 70.00% | 80% | BELOW TARGET | HIGH |
+| `frontend/src/lib/api-client.ts` | 16.27% | 14.28% | 25.00% | 15.00% | 80% | BELOW TARGET | LOW |
+| `frontend/src/lib/utils.ts` | 75.00% | 62.50% | 100.00% | 90.00% | 80% | PASS | LOW |
+| `frontend/src/providers/QueryProvider.tsx` | 0.00% | 100.00% | 0.00% | 0.00% | 80% | BELOW TARGET | LOW |
+| `frontend/src/services/auth.service.ts` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | HIGH |
+| `frontend/src/services/discovery.service.ts` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | MEDIUM |
+| `frontend/src/services/dish.service.ts` | 0.00% | 100.00% | 0.00% | 0.00% | 80% | BELOW TARGET | MEDIUM |
+| `frontend/src/services/gamification.service.ts` | 100.00% | 100.00% | 100.00% | 100.00% | 80% | PASS | MEDIUM |
+| `frontend/src/services/menu.service.ts` | 0.00% | 100.00% | 0.00% | 0.00% | 80% | BELOW TARGET | MEDIUM |
+| `frontend/src/services/ml.service.ts` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | HIGH |
+| `frontend/src/services/order.service.ts` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | MEDIUM |
+| `frontend/src/services/payment.service.ts` | 100.00% | 50.00% | 100.00% | 100.00% | 80% | PASS | HIGH |
+| `frontend/src/services/preference.service.ts` | 0.00% | 100.00% | 0.00% | 0.00% | 80% | BELOW TARGET | MEDIUM |
+| `frontend/src/services/radar.service.ts` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | MEDIUM |
+| `frontend/src/services/recommendation.service.ts` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | HIGH |
+| `frontend/src/services/review.service.ts` | 100.00% | 100.00% | 100.00% | 100.00% | 80% | PASS | MEDIUM |
+| `frontend/src/services/store.service.ts` | 0.00% | 0.00% | 0.00% | 0.00% | 80% | BELOW TARGET | MEDIUM |
+| `frontend/src/types/api.ts` | 100.00% | 100.00% | 100.00% | 100.00% | 80% | PASS | LOW |
 
 ### 5.3 Summary
 
-| Nền tảng | Tổng baseline | Files đạt >=80% | Files dưới 80% | Kết luận |
+| Nền tảng | Tổng coverage | Modules/Files >=80% | Modules/Files dưới 80% | Kết luận |
 |---|---:|---:|---:|---|
-| Backend | 90% (3,814 statements, 398 missed) | 69/76 | 7/76 | Đạt mục tiêu tổng thể 80%; suite trong lần đo coverage có 1 failure |
-| Frontend | NOT MEASURED | NOT MEASURED | NOT MEASURED | BLOCKED: thiếu provider runtime `@vitest/coverage-v8` |
-
-Backend cần ưu tiên payment repository, order service, dish repository, auth và Quick-Post endpoint theo mức HIGH trong bảng trên. Frontend chưa thể xếp hạng theo coverage cho tới khi có report; các khu vực nhạy cảm/liên quan dữ liệu được nêu là ưu tiên rà soát dựa trên source, không phải kết quả coverage.
+| Backend | 91% statements/lines | 64 | 6 | Đạt mục tiêu tổng 80% |
+| Frontend | Statements 34.89%; lines 35.62% | 19 | 35 | Chưa đạt 80% tổng thể; có nhiều file không đo hoặc dưới 80% |
 
 ### 5.4 Execution Results
 
 | Command | Result | Details |
 |---|---|---|
-| `backend\.venv\Scripts\python.exe --version` | PASS | Python 3.11.9 |
-| `backend\.venv\Scripts\python.exe -m pip show pytest pytest-cov coverage` | PASS | pytest 8.2.2; pytest-cov 5.0.0; coverage.py 7.18.0 |
-| `python -m coverage debug config` (dùng interpreter venv) | PASS | Không bật branch/threshold; không có omit; cấu hình không có source/include riêng ngoài CLI |
-| `.\.venv\Scripts\python.exe -m pytest tests/ --cov=app --cov-report=term-missing` | FAIL (test); coverage report emitted | 523 passed, 1 failed, 0 skipped, 0 errors; coverage tổng 90%; failure pricing ở `test_api_dishes.py` |
-| `.\.venv\Scripts\python.exe -m pytest tests/ -v` | PASS | Lần xác nhận sau: 524 passed, 0 failed, 0 skipped, 1 warning, 272.94 giây |
-| `npm run type-check` | PASS | `tsc --noEmit` exit 0 |
+| `backend\.venv\Scripts\python.exe -m pytest tests/ -v` | PASS | 541 passed, 0 failed, 3 warnings, 94.12 giây |
+| `backend\.venv\Scripts\python.exe -m pytest tests/ --cov=app --cov-report=term-missing --cov-report=json:coverage.json` | PASS | 541 passed, 0 failed, 3 warnings; Backend coverage 91% |
+| `npm run type-check` | PASS | TypeScript noEmit exit 0 |
 | `npm run lint` | PASS | No ESLint warnings or errors |
-| `npm run test` | PASS | 13 test files, 49 tests passed; 8.01 giây |
-| `npm run test:coverage` | BLOCKED | Exit 1: `MISSING DEPENDENCY Cannot find dependency '@vitest/coverage-v8'`; không tạo coverage report |
-| `npm run build` | PASS | Next.js 14.2.35 production build hoàn thành |
+| `npm run test` | PASS | 13 test files, 49 tests passed |
+| `npm run test:coverage` | PASS | V8 provider hoạt động; statements 34.89%, branches 35.64%, functions 33.07%, lines 35.62% |
+| `npm run build` | PASS | Next.js production build thành công |
 
-Warnings:
-- Backend pytest cảnh báo `Unknown config option: asyncio_default_fixture_loop_scope`.
-- Vitest báo cảnh báo config loader native về ESM/CommonJS; một test output có `Not implemented: navigation to another Document`, nhưng 49 test vẫn PASS.
-- Coverage run bắt được một lỗi pricing theo thời điểm chạy: field `rescue_price` thực tế 13,500.00 thay vì expected 22,500.00. Lệnh full `pytest -v` chạy tiếp theo lại PASS 524 tests; kết quả không ổn định này cần được xem xét riêng, không được che giấu bằng kết quả run xanh.
-- Frontend coverage chưa chạy được do provider thiếu trong môi trường cài đặt hiện tại.
+**Warnings còn lại**
+
+- Backend: unknown pytest config `asyncio_default_fixture_loop_scope` và RuntimeWarning liên quan AsyncMock chưa awaited.
+- Frontend: config-loader warning ESM/CommonJS và cảnh báo `Not implemented: navigation to another Document`; test vẫn pass.
+- QR latency benchmark từng vượt 2.0 giây ở một lần run; rerun isolated PASS và rerun full Backend cuối cùng PASS 541/541.
+- npm ci báo 16 dependency vulnerabilities (10 moderate, 4 high, 2 critical); không chạy `npm audit fix --force`.
 
 ### 5.5 Limitations
 
-- Backend đo **line coverage**, không đo branch coverage; coverage configuration không có threshold hoặc omit rules riêng. Phạm vi đo là `app` từ `--cov=app`.
-- Backend coverage report gồm 76 file/module trong `app`; không thấy file có executable statements đạt 0%. File không được report không bị suy đoán là chưa test.
-- Frontend source include/exclude được xác nhận từ `vitest.config.ts`, nhưng provider bị thiếu trong `node_modules`; không có số liệu per-file hoặc tổng metric đáng tin cậy.
-- Không cài package hoặc sửa config theo yêu cầu. `@vitest/coverage-v8@5.1.1` đã có trong manifest/lockfile; đề xuất khôi phục dependencies bằng quy trình dự án rồi chạy lại coverage.
-- Test coverage frontend hiện có 49 tests nhưng chỉ đo chức năng được chạy, không chứng minh độ bao phủ toàn source.
-- Backend pricing test có kết quả khác nhau giữa các lần chạy; phép đo coverage phản ánh lần có 1 failure, lần `pytest -v` sau đó có 524 pass.
+- Backend coverage là line/statement coverage; branch coverage không được bật.
+- Không dùng live Gemini/network latency làm baseline production.
+- Frontend 49 test pass nhưng tổng coverage 34.89–35.62%; nhiều route và service dưới 80%.
+- Coverage report phản ánh test environment SQLite/ASGI/mock providers, không thay thế staging hoặc production.
+- QR latency benchmark là local environment evidence, không phải production SLA.
 
-*Cập nhật: 2026-12-05 — EC5-06 Part 3. Không có source, tests, dependency manifests, lockfiles hoặc coverage configuration nào bị thay đổi; chỉ đo kết quả và ghi nhận tại test plan.*
+*Cập nhật cuối: 2026-12-06 — EC5-06 Part 2 và Part 3 đã được rerun trên HEAD hiện tại và ghi nhận bằng output thực tế.*
