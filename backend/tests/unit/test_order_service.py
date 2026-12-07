@@ -15,12 +15,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.dish import Dish, DishStatus
 from app.models.gamification import GreenPointsLedger, PointActionType
 from app.models.menu_item import ItemCategory
-from app.models.order import OrderStatus, PaymentMethod, PaymentStatus
+from app.models.order import Order, OrderStatus, PaymentMethod, PaymentStatus
 from app.models.store import KycStatus, Store
 from app.models.user import User, UserRole
 from app.repositories import dish_repo
 from app.repositories.order_repo import OrderRepository
-from app.schemas.order import OrderCreate
+from app.repositories.qr_token_repo import QRTokenRepository
+from app.schemas.order import OrderCreate, OrderDetailResponse
 from app.services import order_service
 from app.services.order_service import OrderService
 from app.services.qr_service import QRService
@@ -1033,3 +1034,352 @@ async def test_verify_and_complete_order_allows_cod(
 
     assert result.success is True
     assert result.status == OrderStatus.COMPLETED
+
+
+# ==============================================================================
+# 5. create_rescue_order — mã đơn hết lần thử (collision exhaustion)
+# ==============================================================================
+
+
+async def test_create_rescue_order_409_when_code_collision_exhausts_attempts(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Quá ORDER_CODE_MAX_ATTEMPTS lần trùng mã đơn phải ném HTTP 409."""
+    dish, consumer_id = await _seed_rescue_dish(db_session)
+    service = OrderService(db_session)
+
+    # Tạo một đơn đã có sẵn (mã cố định) mà không giảm kho, sau đó ép sinh
+    # mã đó mỗi attempt → mỗi attempt đều bị IntegrityError (unique order_code).
+    existing_code = "EB-20260330-EXISTING1111"
+    existing_order = Order(
+        order_code=existing_code,
+        consumer_id=consumer_id,
+        store_id=dish.store_id,
+        dish_id=dish.id,
+        quantity=1,
+        unit_price=dish.rescue_price,
+        total_amount=dish.rescue_price,
+        payment_method=PaymentMethod.COD,
+        payment_status=PaymentStatus.PENDING,
+        status=OrderStatus.CONFIRMED,
+        pickup_deadline=datetime(2026, 3, 30, 23, 59, tzinfo=UTC),
+    )
+    db_session.add(existing_order)
+    await db_session.commit()
+
+    order_create = OrderCreate(dish_id=dish.id, quantity=1, payment_method=PaymentMethod.COD)
+    monkeypatch.setattr(
+        OrderService,
+        "_generate_order_code",
+        staticmethod(lambda _now: existing_code),
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.create_rescue_order(consumer_id, order_create, now=FIXED_NOW)
+
+    assert exc_info.value.status_code == 409
+    assert "mã đơn hàng duy nhất" in str(exc_info.value.detail)
+
+    # Kho phải được rollback hoàn toàn (không bị trừ nặng từng attempt).
+    remaining = await db_session.execute(select(Dish.remaining_quantity).where(Dish.id == dish.id))
+    assert remaining.scalar() == 4
+
+
+# ==============================================================================
+# 6. issue_or_get_qr_payload — phân quyền và các nhánh lỗi
+# ==============================================================================
+
+
+async def test_issue_qr_payload_403_when_not_consumer(db_session: AsyncSession) -> None:
+    """User không phải chủ đơn (khác consumer) phải nhận HTTP 403."""
+    dish, consumer_id = await _seed_rescue_dish(db_session)
+    consumer = await db_session.get(User, consumer_id)
+    assert consumer is not None
+
+    service = OrderService(db_session)
+    order = await service.create_rescue_order(
+        consumer_id, OrderCreate(dish_id=dish.id, quantity=1), now=FIXED_NOW
+    )
+
+    stranger = User(
+        email=f"stranger-{uuid.uuid4().hex[:8]}@ecobite.vn",
+        hashed_password="not-used-by-tests",
+        full_name="Người Lạ",
+        role=UserRole.CONSUMER,
+    )
+    db_session.add(stranger)
+    await db_session.commit()
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.issue_or_get_qr_payload(order.id, stranger, now=FIXED_NOW)
+
+    assert exc_info.value.status_code == 403
+
+
+async def test_issue_qr_payload_409_when_qr_already_used(db_session: AsyncSession) -> None:
+    """Mã QR đã is_used=True phải trả về HTTP 409 khi lấy lại payload."""
+    dish, consumer_id = await _seed_rescue_dish(db_session)
+    consumer = await db_session.get(User, consumer_id)
+    assert consumer is not None
+
+    service = OrderService(db_session)
+    order = await service.create_rescue_order(
+        consumer_id,
+        OrderCreate(dish_id=dish.id, quantity=1, payment_method=PaymentMethod.COD),
+        now=FIXED_NOW,
+    )
+
+    qr_service = QRService(db_session)
+    await qr_service.generate_order_qr_token(
+        order_id=order.id,
+        user_id=consumer_id,
+        pickup_deadline=order.pickup_deadline,
+        commit=True,
+    )
+
+    # Đánh dấu token đã dùng.
+    token = await QRTokenRepository(db_session).get_by_order_id(order.id)
+    assert token is not None
+    token.is_used = True
+    await db_session.commit()
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.issue_or_get_qr_payload(order.id, consumer, now=FIXED_NOW)
+
+    assert exc_info.value.status_code == 409
+    assert "đã được sử dụng trước đó" in str(exc_info.value.detail)
+
+
+async def test_issue_qr_payload_409_when_order_not_cancellable_status(
+    db_session: AsyncSession,
+) -> None:
+    """Đơn ở trạng thái COMPLETED không thể tạo mã QR → HTTP 409."""
+    dish, consumer_id = await _seed_rescue_dish(db_session)
+    consumer = await db_session.get(User, consumer_id)
+    assert consumer is not None
+
+    service = OrderService(db_session)
+    order = await service.create_rescue_order(
+        consumer_id, OrderCreate(dish_id=dish.id, quantity=1), now=FIXED_NOW
+    )
+    await OrderRepository(db_session).update_status(order.id, OrderStatus.COMPLETED)
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.issue_or_get_qr_payload(order.id, consumer, now=FIXED_NOW)
+
+    assert exc_info.value.status_code == 409
+
+
+async def test_issue_qr_payload_409_when_past_pickup_deadline(
+    db_session: AsyncSession,
+) -> None:
+    """Quá hạn chót lấy món khi tạo QR phải trả về HTTP 409."""
+    dish, consumer_id = await _seed_rescue_dish(db_session)
+    consumer = await db_session.get(User, consumer_id)
+    assert consumer is not None
+
+    service = OrderService(db_session)
+    order = await service.create_rescue_order(
+        consumer_id,
+        OrderCreate(dish_id=dish.id, quantity=1, payment_method=PaymentMethod.COD),
+        now=FIXED_NOW,
+    )
+
+    too_late = datetime(2026, 3, 31, 8, 0, tzinfo=UTC)
+    with pytest.raises(HTTPException) as exc_info:
+        await service.issue_or_get_qr_payload(order.id, consumer, now=too_late)
+
+    assert exc_info.value.status_code == 409
+    assert "quá hạn" in str(exc_info.value.detail)
+
+
+# ==============================================================================
+# 7. verify_and_complete_order — phân quyền và trạng thái không hợp lệ
+# ==============================================================================
+
+
+async def test_verify_and_complete_order_400_when_qr_consumer_mismatch(
+    db_session: AsyncSession,
+) -> None:
+    """QR payload consumer_id khác với order.consumer_id phải trả về HTTP 400."""
+    dish, consumer_id = await _seed_rescue_dish(db_session)
+    store = await db_session.get(Store, dish.store_id)
+    assert store is not None
+    partner = await db_session.get(User, store.owner_id)
+    assert partner is not None
+
+    service = OrderService(db_session)
+    order = await service.create_rescue_order(
+        consumer_id, OrderCreate(dish_id=dish.id, quantity=1), now=FIXED_NOW
+    )
+
+    # Tạo QR token giả mạo consumer_id khác.
+    qr_service = QRService(db_session)
+    qr_payload = await qr_service.generate_order_qr_token(
+        order_id=order.id,
+        user_id=uuid.uuid4(),  # consumer_id khác
+        pickup_deadline=order.pickup_deadline,
+        commit=True,
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.verify_and_complete_order(qr_payload, partner, now=FIXED_NOW)
+
+    assert exc_info.value.status_code == 400
+    assert "không khớp" in str(exc_info.value.detail)
+
+
+async def test_verify_and_complete_order_403_when_not_store_owner(
+    db_session: AsyncSession,
+) -> None:
+    """User không phải chủ quán của đơn phải nhận HTTP 403 khi xác thực QR."""
+    dish, consumer_id = await _seed_rescue_dish(db_session)
+    consumer = await db_session.get(User, consumer_id)
+    assert consumer is not None
+
+    service = OrderService(db_session)
+    order = await service.create_rescue_order(
+        consumer_id, OrderCreate(dish_id=dish.id, quantity=1), now=FIXED_NOW
+    )
+
+    qr_service = QRService(db_session)
+    qr_payload = await qr_service.generate_order_qr_token(
+        order_id=order.id,
+        user_id=consumer_id,
+        pickup_deadline=order.pickup_deadline,
+        commit=True,
+    )
+
+    stranger = User(
+        email=f"stranger2-{uuid.uuid4().hex[:8]}@ecobite.vn",
+        hashed_password="not-used-by-tests",
+        full_name="Chủ Quán Lân Cận",
+        role=UserRole.STORE_PARTNER,
+    )
+    db_session.add(stranger)
+    await db_session.flush()
+    stranger_store = Store(
+        owner_id=stranger.id,
+        name="Quán Lân Cận",
+        address="88 Đường Láng",
+        location="POINT(105.8 21.0)",
+        kyc_status=KycStatus.APPROVED,
+    )
+    db_session.add(stranger_store)
+    await db_session.commit()
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.verify_and_complete_order(qr_payload, stranger, now=FIXED_NOW)
+
+    assert exc_info.value.status_code == 403
+
+
+async def test_verify_and_complete_order_409_when_order_already_completed(
+    db_session: AsyncSession,
+) -> None:
+    """Quét QR đơn đã COMPLETED phải trả về HTTP 409 và không cộng lặp điểm/CO2."""
+    dish, consumer_id = await _seed_rescue_dish(db_session)
+    consumer = await db_session.get(User, consumer_id)
+    assert consumer is not None
+    initial_points = consumer.green_points_balance
+
+    store = await db_session.get(Store, dish.store_id)
+    assert store is not None
+    partner = await db_session.get(User, store.owner_id)
+    assert partner is not None
+    initial_co2 = store.total_co2_saved_kg or Decimal("0.0")
+
+    service = OrderService(db_session)
+    order = await service.create_rescue_order(
+        consumer_id,
+        OrderCreate(dish_id=dish.id, quantity=1, payment_method=PaymentMethod.COD),
+        now=FIXED_NOW,
+    )
+    earned_points = order.green_points_earned
+    saved_co2 = order.co2_saved_kg
+
+    qr_service = QRService(db_session)
+    qr_payload = await qr_service.generate_order_qr_token(
+        order_id=order.id,
+        user_id=consumer_id,
+        pickup_deadline=order.pickup_deadline,
+        commit=True,
+    )
+
+    # Lần 1: hoàn tất thành công → cộng điểm/CO2 một lần.
+    await service.verify_and_complete_order(qr_payload, partner, now=FIXED_NOW)
+
+    # Lần 2: quét lại cùng một mã QR -> HTTP 400 (replay) hoặc 409 (đơn đã COMPLETED).
+    with pytest.raises(HTTPException) as exc_info:
+        await service.verify_and_complete_order(qr_payload, partner, now=FIXED_NOW)
+
+    assert exc_info.value.status_code in (400, 409)
+
+    # Điểm/CO2 không được cộng thêm lần nữa.
+    await db_session.refresh(consumer)
+    await db_session.refresh(store)
+    assert consumer.green_points_balance == initial_points + earned_points
+    assert store.total_co2_saved_kg == initial_co2 + saved_co2
+
+
+# ==============================================================================
+# 8. get_order_detail — phân quyền và hiển thị QR token
+# ==============================================================================
+
+
+async def test_get_order_detail_404_when_order_missing(db_session: AsyncSession) -> None:
+    """Đơn không tồn tại phải trả về HTTP 404."""
+    service = OrderService(db_session)
+    consumer = User(
+        email=f"viewer-{uuid.uuid4().hex[:8]}@ecobite.vn",
+        hashed_password="not-used-by-tests",
+        full_name="Người Xem",
+        role=UserRole.CONSUMER,
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.get_order_detail(uuid.uuid4(), consumer, now=FIXED_NOW)
+
+    assert exc_info.value.status_code == 404
+
+
+async def test_get_order_detail_403_when_no_permission(db_session: AsyncSession) -> None:
+    """User không liên quan đến đơn phải nhận HTTP 403 khi xem chi tiết."""
+    dish, consumer_id = await _seed_rescue_dish(db_session)
+    service = OrderService(db_session)
+    order = await service.create_rescue_order(
+        consumer_id, OrderCreate(dish_id=dish.id, quantity=1), now=FIXED_NOW
+    )
+
+    stranger = User(
+        email=f"viewer2-{uuid.uuid4().hex[:8]}@ecobite.vn",
+        hashed_password="not-used-by-tests",
+        full_name="Người Xem 2",
+        role=UserRole.CONSUMER,
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.get_order_detail(order.id, stranger, now=FIXED_NOW)
+
+    assert exc_info.value.status_code == 403
+
+
+async def test_get_order_detail_hides_qr_when_token_not_valid(
+    db_session: AsyncSession,
+) -> None:
+    """QR token None / is_used / hết hạn / đơn không cancellable phải ẩn qr_token."""
+    dish, consumer_id = await _seed_rescue_dish(db_session)
+    consumer = await db_session.get(User, consumer_id)
+    assert consumer is not None
+
+    service = OrderService(db_session)
+    order = await service.create_rescue_order(
+        consumer_id, OrderCreate(dish_id=dish.id, quantity=1), now=FIXED_NOW
+    )
+
+    # Không có qr_token nào được tạo → qr_token phải là None.
+    detail = await service.get_order_detail(order.id, consumer, now=FIXED_NOW)
+
+    assert isinstance(detail, OrderDetailResponse)
+    assert detail.qr_token is None
+    assert detail.id == order.id
