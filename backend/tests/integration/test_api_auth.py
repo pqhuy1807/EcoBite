@@ -114,3 +114,75 @@ async def test_login_unknown_email_returns_401(client) -> None:
     )
 
     assert response.status_code == 401
+
+
+async def test_login_invalid_json_returns_422(client) -> None:
+    response = await client.post(
+        LOGIN_URL,
+        content=b"{not-valid-json",
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Invalid JSON payload"
+
+
+async def test_login_missing_credentials_returns_422(client) -> None:
+    response = await client.post(LOGIN_URL, json={"email": USER_PAYLOAD["email"]})
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Missing email or password"
+
+
+async def test_refresh_with_access_token_returns_401(client) -> None:
+    await client.post(REGISTER_URL, json=USER_PAYLOAD)
+    login_resp = await client.post(
+        LOGIN_URL,
+        json={"email": USER_PAYLOAD["email"], "password": USER_PAYLOAD["password"]},
+    )
+    access_token = login_resp.json()["access_token"]
+
+    response = await client.post(REFRESH_URL, json={"refresh_token": access_token})
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid or expired refresh token"
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+async def test_refresh_with_invalid_subject_uuid_returns_401(client) -> None:
+    from app.core.security import create_refresh_token
+
+    bad_sub_token = create_refresh_token(subject="not-a-valid-uuid")
+    response = await client.post(REFRESH_URL, json={"refresh_token": bad_sub_token})
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid or expired refresh token"
+
+
+async def test_refresh_with_malformed_jwt_returns_401(client) -> None:
+    response = await client.post(REFRESH_URL, json={"refresh_token": "invalid.jwt.token"})
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid or expired refresh token"
+
+
+async def test_refresh_inactive_user_returns_401(client, db_session) -> None:
+    from app.core.security import create_refresh_token
+    from app.models.user import User, UserRole
+
+    inactive = User(
+        email="inactive-refresh@ecobite.vn",
+        hashed_password="not-used-by-refresh",
+        full_name="Inactive User",
+        role=UserRole.CONSUMER,
+        is_active=False,
+    )
+    db_session.add(inactive)
+    await db_session.commit()
+    await db_session.refresh(inactive)
+
+    token = create_refresh_token(subject=inactive.id)
+    response = await client.post(REFRESH_URL, json={"refresh_token": token})
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid or expired refresh token"
