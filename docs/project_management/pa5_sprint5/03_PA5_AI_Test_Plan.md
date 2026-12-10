@@ -160,24 +160,24 @@ Số liệu P50/P95 được ghi vào bảng sau sau khi chạy thực nghiệm:
 ### 5.2. Kế hoạch đạt coverage >= 80%
 
 | Giai đoạn | Hành động | File liên quan | Trạng thái |
-|-----------|-----------|----------------|------------|
+|---|---|---|---|
 | 1 | Thêm `pytest-cov` vào `backend/requirements.txt` | `backend/requirements.txt` | ✅ Đã làm (T002) |
-| 2 | Chạy `pytest tests/ --cov=app --cov-report=term-missing` để lấy baseline | — | ✅ Đã verify Part 3 |
-| 3 | Xác định các file/service có coverage thấp (< 80%) | `app/services/`, `app/repositories/`, `app/api/` | ✅ Đã làm |
-| 4 | Viết unit test bổ sung cho các gap coverage | `tests/unit/`, `tests/integration/` | Chưa thuộc baseline, chưa triển khai thêm test |
-| 5 | Chạy lại cho đến khi `--cov-fail-under=80` pass | — | Không có gate cấu hình; baseline đã đo thực tế |
+| 2 | Chạy `pytest tests/ --cov=app --cov-report=term-missing` để lấy baseline | — | ✅ Đã verify Part 3 (`91%`, 06/12/2026) |
+| 3 | Xác định các file/service có coverage thấp (< 80%) | `app/services/`, `app/repositories/`, `app/api/` | ✅ Đã làm (6 modules dưới 80% ở baseline) |
+| 4 | Viết unit/integration test bổ sung cho các gap coverage | `tests/unit/`, `tests/integration/` | ✅ Đã bổ sung (Phúc `c981bb2` + Tony `0f7a4f0`) |
+| 5 | Chạy lại kiểm tra ngưỡng >= 80% (toàn bộ module) & >= 92% (tổng) | — | ✅ Đạt `94%` tổng, `0` module < 80% (xem Mục 10) |
 
-### 5.3. Bảng coverage baseline (sẽ điền sau khi chạy)
+### 5.3. Bảng coverage các module AI & Tổng kết `app/` (đo ngày 10/12/2026 — commit `0f7a4f0`)
 
-| Module | Lines | Missed | Coverage | Ghi chú |
-|--------|-------|--------|----------|---------|
-| `app/core/allergens.py` | Chưa có | Chưa có | Chưa có | — |
-| `app/repositories/recommendation_repo.py` | Chưa có | Chưa có | Chưa có | — |
-| `app/services/recommendation_service.py` | Chưa có | Chưa có | Chưa có | — |
-| `app/api/v1/endpoints/recommendations.py` | Chưa có | Chưa có | Chưa có | — |
-| `app/api/v1/endpoints/ml.py` | Chưa có | Chưa có | Chưa có | — |
-| `app/services/quick_post_service.py` | Chưa có | Chưa có | Chưa có | — |
-| **TỔNG KẾT `app/`** | Chưa có | Chưa có | **Chưa có** | Mục tiêu >= 80% |
+| Module | Lines (Stmts) | Missed | Coverage | Ghi chú |
+|---|---|---|---|---|
+| `app/core/allergens.py` | 72 | 2 | 97% | Missing: `184, 187` |
+| `app/repositories/recommendation_repo.py` | 83 | 9 | 89% | Missing: `68, 97, 188-202` |
+| `app/services/recommendation_service.py` | 278 | 21 | 92% | Missing: `109-113, 261, ...` |
+| `app/api/v1/endpoints/recommendations.py` | 21 | 2 | 90% | Missing: `91, 124` |
+| `app/api/v1/endpoints/ml.py` | 29 | 0 | 100% | Tăng từ 72% → 100% (`test_ml_endpoint.py`) |
+| `app/services/quick_post_service.py` | 324 | 31 | 90% | Missing: `120-122, 157-162, ...` |
+| **TỔNG KẾT `app/`** | **4020** | **257** | **94%** | Đạt mục tiêu >= 80% & >= 92% (0 module < 80%) |
 
 ---
 
@@ -606,3 +606,66 @@ npm run test:coverage
 - QR latency benchmark là local environment evidence, không phải production SLA.
 
 *Cập nhật cuối: 2026-12-06 — EC5-06 Part 2 và Part 3 đã được rerun trên HEAD hiện tại và ghi nhận bằng output thực tế.*
+
+---
+
+## 10. Final Coverage Gate – 10/12/2026 (PA5 Week 8)
+
+> **Ngày đo**: `2026-12-10` | **Branch**: `qa/pa5-uat-signoff-and-final-gate` | **Commit**: `0f7a4f0`
+> Baseline ngày `05–06/12` ở trên được giữ nguyên làm mốc so sánh lịch sử.
+
+### 10.1. Trạng thái Review PR liên quan
+
+| PR / Branch | Chủ sở hữu | Trạng thái | Phạm vi & Kiểm tra |
+|---|---|---|---|
+| `chore/pa5-docker-e2e-and-be-cov` | Phúc | **Đã merge** vào `dev` (`c981bb2`) và `main` (`e7ee0ed`) | Chỉ thêm/mở rộng unit test (`test_dish_repo.py`, `test_payment_repo.py`, `test_order_service.py`). Không làm yếu assertion, không skip/xóa test, không sửa dependency/config. |
+| `test/pa5-fe-coverage-and-uat-polish` | Thịnh | **Chưa tồn tại trên `origin` / Chưa merge** | Không nằm trong `dev`, `main`, hoặc `qa/pa5-uat-signoff-and-final-gate`. Coverage Frontend bên dưới phản ánh code đã tích hợp hiện tại. |
+
+### 10.2. Backend Final Coverage (Commit `0f7a4f0`)
+
+- **Lệnh đo coverage**: `.\.venv\Scripts\python.exe -m pytest tests/ --cov=app --cov-report=term-missing -q`
+- **Tổng hợp Coverage**: **94%** (`4,020` statements, `3,763` covered, `257` missed) — **Đạt mục tiêu >= 92%** (tăng từ 91% lên 94%).
+- **Kết quả Test**:
+  - Chạy với `--cov=app`: **619 passed, 1 failed, 0 skipped** (2 warnings). Test fail: `tests/integration/test_api_orders.py::test_verify_qr_latency_benchmark` (`max=2679.69ms > 2000ms` do overhead của coverage tracing kết hợp timeout kết nối Redis local chưa khởi động).
+  - Chạy không `--cov` (`.\.venv\Scripts\python.exe -m pytest tests/ -q`): **620 passed, 0 failed, 0 skipped** (3 warnings, `187.15s`). Chạy riêng `test_verify_qr_latency_benchmark` PASS trong `8.06s`.
+  - Test Allergen (`tests/integration/test_allergen_invariant.py` sau khi gộp từ `tests/test_allergen_invariant.py`): **32 passed, 0 failed**.
+
+**Các module từng dưới 80% ở baseline (06/12) sau khi bổ sung test:**
+
+| Module | Baseline (06/12) | Final (10/12) | Stmts / Miss | Missing lines | Trạng thái |
+|---|---|---|---|---|---|
+| `app/api/v1/endpoints/auth.py` | 79% | **95%** | 43 / 2 | `28, 76` | PASS (>= 80%) |
+| `app/services/auth.py` | 73% | **100%** | 37 / 0 | — | PASS (>= 80%) |
+| `app/api/v1/endpoints/ml.py` | 72% | **100%** | 29 / 0 | — | PASS (>= 80%) |
+| `app/db/session.py` | 60% | **100%** | 15 / 0 | — | PASS (>= 80%) |
+| `app/repositories/dish_repo.py` | 66% | **100%** | 58 / 0 | — | PASS (>= 80%) |
+| `app/repositories/payment_repo.py` | 51% | **100%** | 41 / 0 | — | PASS (>= 80%) |
+
+- **Modules dưới 80% hiện tại**: **0 module** (module thấp nhất là `app/api/deps.py` ở `82%` và `app/core/config.py` ở `83%`).
+
+### 10.3. Frontend Final Coverage (Commit `0f7a4f0`)
+
+- **Lệnh đo**: `npm run test:coverage` (từ `frontend/`)
+- **Provider thực tế**: `v8` (`@vitest/coverage-v8` `5.1.1`, Vitest `5.1.1`)
+- **Kết quả Test**: **13 test files passed (13), 49 tests passed (49), 0 failed, 0 skipped** (`12.13s`).
+- **Tổng hợp Coverage**:
+  - Statements: **34.89%**
+  - Branches: **35.64%**
+  - Functions: **33.07%**
+  - Lines: **35.62%**
+- **Trạng thái**: **Chưa đạt >= 80% tổng thể** (19 files >= 80%, 35 files < 80% hoặc 0% — xem chi tiết từng file tại Mục 5.2). PR `test/pa5-fe-coverage-and-uat-polish` của Thịnh chưa merge nên chưa có thay đổi mới về Frontend coverage.
+
+**Tổng hợp Test Gaps & Priority còn lại (Frontend):**
+
+| Nhóm file | Số file < 80% | Coverage hiện tại | Test gap chính | Priority |
+|---|---|---|---|---|
+| `src/services/*.ts` (trừ gamification, payment, review) | 10 | 0.00% | Thiếu unit test mock `api-client` cho `auth`, `ml`, `recommendation`, `order`, `store`, `dish`, `menu`, `discovery`, `preference`, `radar` | HIGH |
+| `src/components/quick-post/QuickPostDraftEditor.tsx`, `VoiceQuickPostPanel.tsx` | 2 | 49.09%–62.37% | Thiếu test nhánh ghi âm, upload lỗi, chỉnh sửa draft | HIGH |
+| `src/lib/allergens.ts`, `src/lib/api-client.ts` | 2 | 16.27%–72.72% | Thiếu test token refresh interceptor 401 và chuẩn hóa dị ứng | HIGH |
+| `src/app/**/page.tsx` & `src/hooks/useGeolocation.ts` | 15 | 0.00%–78.68% | Các page App Router (`login`, `register`, `store/*`, `orders`, `admin`, `page.tsx`) và hook định vị | MEDIUM / LOW |
+| `src/components/search/SemanticSearchBar.tsx`, `DishCard.tsx`, `CountdownTimer.tsx`, `radar/*`, `ui/Input.tsx`, `ui/BottomNavigation.tsx`, `providers/QueryProvider.tsx` | 6 | 0.00%–75.00% | Thiếu render/interaction test cho các UI component phụ trợ | LOW |
+
+### 10.4. Tóm tắt Gate & Hạn chế
+
+- **Backend**: Đạt **94%** tổng coverage (`>= 92%`), **0 module < 80%**, **620/620 passed** khi chạy không `--cov` (lưu ý `test_verify_qr_latency_benchmark` nhạy cảm với `--cov` tracing overhead khi không có Redis server local).
+- **Frontend**: **49/49 tests passed**, nhưng tổng coverage **34.89%–35.62%** (`< 80%`) do PR `test/pa5-fe-coverage-and-uat-polish` chưa được merge.
