@@ -255,12 +255,18 @@ async def test_semantic_search_excludes_allergens(
 
 
 @pytest.mark.asyncio
-async def test_semantic_search_unauthorized(client: AsyncClient) -> None:
+async def test_semantic_search_anonymous_returns_200(client: AsyncClient) -> None:
+    """Anonymous semantic search must return 200 (optional auth, fail-closed)."""
     response = await client.post(
         "/api/v1/dishes/search-semantic",
         json={"query": "com bo", "lat": 10.77, "lng": 106.70, "radius_km": 3},
     )
-    assert response.status_code == 401
+    assert response.status_code == 200
+    body = response.json()
+    assert "items" in body
+    assert "total" in body
+    assert "extracted_filters" in body
+    assert "is_fallback" in body
 
 
 # --------------------------------------------------------------------------- #
