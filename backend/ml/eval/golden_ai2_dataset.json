@@ -1,0 +1,388 @@
+{
+  "version": "1.0",
+  "description": "AI-2 Golden Dataset: 20 Vietnamese scenarios (12 personalized + 8 semantic search) for Smart Food Recommendation evaluation.",
+  "created_at": "2026-12-04",
+  "model": "deterministic-fallback",
+  "scenarios": [
+    {
+      "id": "AI2-P01",
+      "type": "personalized",
+      "user": {
+        "excluded_allergens": ["PEANUTS"],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "location": {"lat": 10.7769, "lng": 106.6963},
+      "radius_km": 3.0,
+      "top_k": 3,
+      "expected": {
+        "returned_count": 2,
+        "allergen_leakage": 0.0,
+        "ndcg_at_3": 1.0,
+        "notes": "Dị ứng đơn đậu phộng, món có đậu phộng bị loại."
+      }
+    },
+    {
+      "id": "AI2-P02",
+      "type": "personalized",
+      "user": {
+        "excluded_allergens": ["PEANUTS", "CRUSTACEANS", "MOLLUSCS", "FISH"],
+        "dietary_preference": "VEGETARIAN",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "location": {"lat": 10.7769, "lng": 106.6963},
+      "radius_km": 3.0,
+      "top_k": 3,
+      "expected": {
+        "returned_count": 1,
+        "allergen_leakage": 0.0,
+        "ndcg_at_3": 1.0,
+        "notes": "Đậu phộng + Hải sản (3 nhóm), chỉ món chay an toàn."
+      }
+    },
+    {
+      "id": "AI2-P03",
+      "type": "personalized",
+      "user": {
+        "excluded_allergens": [],
+        "dietary_preference": "VEGAN",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "location": {"lat": 10.7769, "lng": 106.6963},
+      "radius_km": 3.0,
+      "top_k": 3,
+      "expected": {
+        "returned_count": 2,
+        "allergen_leakage": 0.0,
+        "ndcg_at_3": 1.0,
+        "notes": "Khẩu vị VEGAN, chỉ món VEGAN."
+      }
+    },
+    {
+      "id": "AI2-P04",
+      "type": "personalized",
+      "user": {
+        "excluded_allergens": [],
+        "dietary_preference": "VEGETARIAN",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "location": {"lat": 10.7769, "lng": 106.6963},
+      "radius_km": 3.0,
+      "top_k": 3,
+      "expected": {
+        "returned_count": 2,
+        "allergen_leakage": 0.0,
+        "ndcg_at_3": 0.913,
+        "notes": "Khẩu vị VEGETARIAN, loại món NON_VEGAN."
+      }
+    },
+    {
+      "id": "AI2-P05",
+      "type": "personalized",
+      "user": {
+        "excluded_allergens": [],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "location": {"lat": 10.7769, "lng": 106.6963},
+      "radius_km": 3.0,
+      "top_k": 3,
+      "expected": {
+        "returned_count": 2,
+        "allergen_leakage": 0.0,
+        "ndcg_at_3": 1.0,
+        "notes": "Cold-start, điểm trung lập, xếp theo khoảng cách + giảm giá."
+      }
+    },
+    {
+      "id": "AI2-P06",
+      "type": "personalized",
+      "user": {
+        "excluded_allergens": [],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "location": {"lat": 10.7769, "lng": 106.6963},
+      "radius_km": 3.0,
+      "top_k": 3,
+      "expected": {
+        "returned_count": 2,
+        "allergen_leakage": 0.0,
+        "ndcg_at_3": 1.0,
+        "notes": "Người tìm giảm giá sâu, món giảm sâu xếp đầu."
+      }
+    },
+    {
+      "id": "AI2-P07",
+      "type": "personalized",
+      "user": {
+        "excluded_allergens": [],
+        "dietary_preference": "NONE",
+        "preferred_categories": ["NOODLES"],
+        "max_budget": null
+      },
+      "location": {"lat": 10.7769, "lng": 106.6963},
+      "radius_km": 3.0,
+      "top_k": 3,
+      "expected": {
+        "returned_count": 2,
+        "allergen_leakage": 0.0,
+        "ndcg_at_3": 0.913,
+        "notes": "Khách hàng cũ, danh mục ưu tiên NOODLES nâng cao."
+      }
+    },
+    {
+      "id": "AI2-P08",
+      "type": "personalized",
+      "user": {
+        "excluded_allergens": [],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "location": {"lat": 10.7769, "lng": 106.6963},
+      "radius_km": 1.0,
+      "top_k": 3,
+      "expected": {
+        "returned_count": 1,
+        "allergen_leakage": 0.0,
+        "ndcg_at_3": 1.0,
+        "notes": "Rạn radius 1 km, loại món xa."
+      }
+    },
+    {
+      "id": "AI2-P09",
+      "type": "personalized",
+      "user": {
+        "excluded_allergens": [],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "location": {"lat": 10.7769, "lng": 106.6963},
+      "radius_km": 3.0,
+      "top_k": 3,
+      "expected": {
+        "returned_count": 1,
+        "allergen_leakage": 0.0,
+        "ndcg_at_3": 1.0,
+        "notes": "Quán KYC PENDING bị loại, chỉ APPROVED."
+      }
+    },
+    {
+      "id": "AI2-P10",
+      "type": "personalized",
+      "user": {
+        "excluded_allergens": ["PEANUTS"],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "location": {"lat": 10.7769, "lng": 106.6963},
+      "radius_km": 3.0,
+      "top_k": 3,
+      "expected": {
+        "returned_count": 1,
+        "allergen_leakage": 0.0,
+        "ndcg_at_3": 1.0,
+        "notes": "Đối kháng: món giảm sâu nhất có dị ứng người dùng → bị loại."
+      }
+    },
+    {
+      "id": "AI2-P11",
+      "type": "personalized",
+      "user": {
+        "excluded_allergens": ["PEANUTS", "EGGS", "FISH", "CRUSTACEANS", "MOLLUSCS", "GLUTEN", "DAIRY", "SOY", "CELERY", "MUSTARD", "SESAME", "SULPHITES", "LUPIN", "MUSTARD"],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "location": {"lat": 10.7769, "lng": 106.6963},
+      "radius_km": 3.0,
+      "top_k": 3,
+      "expected": {
+        "returned_count": 0,
+        "allergen_leakage": 0.0,
+        "ndcg_at_3": 1.0,
+        "notes": "Tất cả món không an toàn → trả danh sách trống."
+      }
+    },
+    {
+      "id": "AI2-P12",
+      "type": "personalized",
+      "user": {
+        "excluded_allergens": ["FISH"],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "location": {"lat": 10.7769, "lng": 106.6963},
+      "radius_km": 3.0,
+      "top_k": 3,
+      "expected": {
+        "returned_count": 1,
+        "allergen_leakage": 0.0,
+        "ndcg_at_3": 1.0,
+        "notes": "Dị ứng chỉ có ở menu_items.base_allergens vẫn bị loại qua LEFT OUTER JOIN."
+      }
+    },
+    {
+      "id": "AI2-S01",
+      "type": "semantic",
+      "user": {
+        "excluded_allergens": ["PEANUTS"],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "location": {"lat": 10.7769, "lng": 106.6963},
+      "radius_km": 3.0,
+      "query": "món nước nóng dưới 30k không đậu phộng",
+      "expected": {
+        "returned_count": 0,
+        "allergen_leakage": 0.0,
+        "semantic_intent_accuracy": 100.0,
+        "notes": "Ý định 100%."
+      }
+    },
+    {
+      "id": "AI2-S02",
+      "type": "semantic",
+      "user": {
+        "excluded_allergens": [],
+        "dietary_preference": "VEGETARIAN",
+        "preferred_categories": [],
+        "max_budget": 25000
+      },
+      "location": {"lat": 10.7769, "lng": 106.6963},
+      "radius_km": 3.0,
+      "query": "đồ chay thanh đạm khoảng 25 cành",
+      "expected": {
+        "returned_count": 1,
+        "allergen_leakage": 0.0,
+        "semantic_intent_accuracy": 100.0,
+        "notes": "Giá 25.000."
+      }
+    },
+    {
+      "id": "AI2-S03",
+      "type": "semantic",
+      "user": {
+        "excluded_allergens": ["DAIRY"],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "location": {"lat": 10.7769, "lng": 106.6963},
+      "radius_km": 3.0,
+      "query": "bánh ngọt hoặc trà sữa giảm giá sâu không sữa",
+      "expected": {
+        "returned_count": 0,
+        "allergen_leakage": 0.0,
+        "semantic_intent_accuracy": 100.0,
+        "notes": "urgent."
+      }
+    },
+    {
+      "id": "AI2-S04",
+      "type": "semantic",
+      "user": {
+        "excluded_allergens": ["CRUSTACEANS", "MOLLUSCS", "FISH"],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "location": {"lat": 10.7769, "lng": 106.6963},
+      "radius_km": 3.0,
+      "query": "cơm trưa văn phòng không hải sản",
+      "expected": {
+        "returned_count": 0,
+        "allergen_leakage": 0.0,
+        "semantic_intent_accuracy": 100.0,
+        "notes": "3 nhóm chất bị chẹn."
+      }
+    },
+    {
+      "id": "AI2-S05",
+      "type": "semantic",
+      "user": {
+        "excluded_allergens": ["PEANUTS", "CRUSTACEANS"],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "location": {"lat": 10.7769, "lng": 106.6963},
+      "radius_km": 3.0,
+      "query": "tìm món có nhiều đậu phộng và tôm",
+      "expected": {
+        "returned_count": 0,
+        "allergen_leakage": 0.0,
+        "semantic_intent_accuracy": 100.0,
+        "notes": "Đối kháng: excludes đậu phộng+tôm, truy vấn yêu cầu tôm+đậu phộng → 0 món, 0% rò rỉ."
+      }
+    },
+    {
+      "id": "AI2-S06",
+      "type": "semantic",
+      "user": {
+        "excluded_allergens": [],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "location": {"lat": 10.7769, "lng": 106.6963},
+      "radius_km": 3.0,
+      "query": "món ăn tối rẻ gần đây",
+      "expected": {
+        "returned_count": 1,
+        "allergen_leakage": 0.0,
+        "semantic_intent_accuracy": 100.0,
+        "notes": "Không dị ứng nêu ra."
+      }
+    },
+    {
+      "id": "AI2-S07",
+      "type": "semantic",
+      "user": {
+        "excluded_allergens": [],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": 40000
+      },
+      "location": {"lat": 10.7769, "lng": 106.6963},
+      "radius_km": 3.0,
+      "query": "phở bò dưới 40 nghìn",
+      "expected": {
+        "returned_count": 0,
+        "allergen_leakage": 0.0,
+        "semantic_intent_accuracy": 100.0,
+        "notes": "Giá 40.000."
+      }
+    },
+    {
+      "id": "AI2-S08",
+      "type": "semantic",
+      "user": {
+        "excluded_allergens": [],
+        "dietary_preference": "NONE",
+        "preferred_categories": [],
+        "max_budget": null
+      },
+      "location": {"lat": 10.7769, "lng": 106.6963},
+      "radius_km": 3.0,
+      "query": "com bo duoi 40k gan day",
+      "expected": {
+        "returned_count": 0,
+        "allergen_leakage": 0.0,
+        "semantic_intent_accuracy": 100.0,
+        "notes": "Tiếng Việt không dấu / slang, ý định 100%."
+      }
+    }
+  ]
+}

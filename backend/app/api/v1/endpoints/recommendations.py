@@ -12,7 +12,7 @@ service layer; these endpoints preserve the response schemas.
 
 from fastapi import APIRouter, HTTPException, Query, status
 
-from app.api.deps import CurrentUser, DBSession
+from app.api.deps import CurrentUser, DBSession, OptionalUser
 from app.models.user import UserRole
 from app.schemas.recommendation import (
     DishRecommendationItem,
@@ -108,14 +108,19 @@ async def get_personalized_recommendations(
     summary="Semantic dish search from natural-language Vietnamese query",
 )
 async def search_semantic_dishes(
-    current_user: CurrentUser,
+    current_user: OptionalUser,
     db: DBSession,
     payload: SemanticSearchRequest,
 ) -> SemanticSearchResponse:
-    """Delegate Vietnamese semantic search and SQL-safe ranking to the service."""
+    """Delegate Vietnamese semantic search and SQL-safe ranking to the service.
+
+    Optional auth: anonymous callers (``current_user is None``) receive the
+    same allergen-safe results, just without user-preference personalisation.
+    """
     service = _build_recommendation_service(db)
+    user_id = str(current_user.id) if current_user is not None else None
     result = await service.search_semantic(
-        user_id=str(current_user.id),
+        user_id=user_id,
         query=payload.query,
         lat=payload.lat,
         lng=payload.lng,

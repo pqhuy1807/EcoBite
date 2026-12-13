@@ -65,6 +65,40 @@ async def get_current_user(
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
+async def get_optional_current_user(
+    db: DBSession,
+    request: Request,
+) -> User | None:
+    """Resolve the User from a Bearer JWT if present; return None otherwise.
+
+    Unlike ``get_current_user``, missing or invalid credentials do not raise
+    401 — this is used for endpoints that work for both anonymous and
+    authenticated users (e.g. semantic search).
+    """
+    authorization = request.headers.get("Authorization")
+    if not authorization or not authorization.startswith("Bearer "):
+        return None
+    token = authorization[len("Bearer ") :]
+    try:
+        payload = security.decode_access_token(token)
+        if payload.get("type") != "access":
+            return None
+        raw_subject = payload.get("sub")
+        if raw_subject is None:
+            return None
+        user_id = uuid.UUID(raw_subject)
+    except (JWTError, ValueError):
+        return None
+
+    user = await user_service.get_user_by_id(db, user_id)
+    if user is None or not user.is_active:
+        return None
+    return user
+
+
+OptionalUser = Annotated[User | None, Depends(get_optional_current_user)]
+
+
 def require_roles(*allowed_roles: UserRole):
     """Build a dependency that only lets whitelisted roles through.
 
