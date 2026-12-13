@@ -65,7 +65,7 @@ function getPaymentBadgeVariant(
     }
 }
 
-export default function StoreVerifyQrPage() {
+function StoreVerifyQrContent() {
     const queryClient = useQueryClient();
     const [qrToken, setQrToken] = useState('');
     const [scannerActive, setScannerActive] = useState(false);
@@ -81,6 +81,7 @@ export default function StoreVerifyQrPage() {
     } | null>(null);
 
     const scannerRef = useRef<{ stop: () => Promise<void>; clear: () => void } | null>(null);
+    const hasScannedRef = useRef(false);
 
     const {
         data: myStore,
@@ -152,14 +153,15 @@ export default function StoreVerifyQrPage() {
     });
 
     const stopCameraScanner = async () => {
-        if (scannerRef.current) {
+        const scanner = scannerRef.current;
+        scannerRef.current = null;
+        if (scanner) {
             try {
-                await scannerRef.current.stop();
-                scannerRef.current.clear();
+                await scanner.stop();
+                scanner.clear();
             } catch {
                 // ignore cleanup errors if scanner already stopped
             }
-            scannerRef.current = null;
         }
         setScannerActive(false);
     };
@@ -168,6 +170,8 @@ export default function StoreVerifyQrPage() {
         if (!scannerActive) return;
 
         let cancelled = false;
+        hasScannedRef.current = false;
+
         const startScanner = async () => {
             setCameraError(null);
             try {
@@ -175,13 +179,17 @@ export default function StoreVerifyQrPage() {
                 if (cancelled) return;
 
                 const html5Qr = new Html5Qrcode('ecobite-qr-reader');
-                scannerRef.current = html5Qr;
 
                 await html5Qr.start(
                     { facingMode: 'environment' },
                     { fps: 10, qrbox: { width: 220, height: 220 } },
                     async (decodedText) => {
+                        if (hasScannedRef.current) return;
+                        hasScannedRef.current = true;
                         setQrToken(decodedText);
+                        if (!scannerRef.current) {
+                            scannerRef.current = html5Qr;
+                        }
                         await stopCameraScanner();
                         verifyMutation.mutate(decodedText);
                     },
@@ -189,13 +197,27 @@ export default function StoreVerifyQrPage() {
                         // ignore per-frame decode misses
                     }
                 );
+
+                if (cancelled) {
+                    if (!hasScannedRef.current) {
+                        await html5Qr
+                            .stop()
+                            .then(() => html5Qr.clear())
+                            .catch(() => undefined);
+                    }
+                    return;
+                }
+
+                scannerRef.current = html5Qr;
             } catch (err) {
-                const message =
-                    err instanceof Error
-                        ? err.message
-                        : 'Không thể khởi động camera. Vui lòng dùng ô dán mã QR bên dưới.';
-                setCameraError(message);
-                setScannerActive(false);
+                if (!cancelled) {
+                    const message =
+                        err instanceof Error
+                            ? err.message
+                            : 'Không thể khởi động camera. Vui lòng dùng ô dán mã QR bên dưới.';
+                    setCameraError(message);
+                    setScannerActive(false);
+                }
             }
         };
 
@@ -203,12 +225,13 @@ export default function StoreVerifyQrPage() {
 
         return () => {
             cancelled = true;
-            if (scannerRef.current) {
-                scannerRef.current
+            const scanner = scannerRef.current;
+            scannerRef.current = null;
+            if (scanner) {
+                scanner
                     .stop()
-                    .then(() => scannerRef.current?.clear())
+                    .then(() => scanner.clear())
                     .catch(() => undefined);
-                scannerRef.current = null;
             }
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -225,8 +248,7 @@ export default function StoreVerifyQrPage() {
     };
 
     return (
-        <AuthGuard allowedRoles={PARTNER_ROLES}>
-            <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
                 <div className="mb-6">
                     <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
                         <ShieldCheck className="h-3.5 w-3.5" />
@@ -579,6 +601,13 @@ export default function StoreVerifyQrPage() {
                     />
                 )}
             </div>
+    );
+}
+
+export default function StoreVerifyQrPage() {
+    return (
+        <AuthGuard allowedRoles={PARTNER_ROLES}>
+            <StoreVerifyQrContent />
         </AuthGuard>
     );
 }

@@ -12,7 +12,11 @@ import {
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Toast } from '@/components/ui/Toast';
-import { EU_ALLERGENS } from '@/lib/allergens';
+import {
+    EU_ALLERGEN_CODES,
+    EU_ALLERGENS,
+    expandAllergenToCanonicalCodes,
+} from '@/lib/allergens';
 import { extractApiErrorMessage } from '@/lib/api-client';
 import { preferenceService } from '@/services/preference.service';
 import type {
@@ -25,7 +29,7 @@ const CATEGORY_OPTIONS = [
     { id: 'NOODLES', label: 'Mì, Bún & Phở' },
     { id: 'BAKERY', label: 'Bánh ngọt & Bánh mì' },
     { id: 'VEGETARIAN', label: 'Đồ chay' },
-    { id: 'DRINKS', label: 'Đồ uống' },
+    { id: 'BEVERAGE', label: 'Đồ uống' },
     { id: 'OTHER', label: 'Khác' },
 ] as const;
 
@@ -74,7 +78,15 @@ export function AllergenPreferencesForm() {
         if (!data) return;
         setDietaryPreference(data.dietary_preference ?? 'NONE');
         setPreferredCategories(data.preferred_categories ?? []);
-        setExcludedAllergens(data.excluded_allergens ?? []);
+        setExcludedAllergens(
+            Array.from(
+                new Set(
+                    (data.excluded_allergens ?? [])
+                        .flatMap(expandAllergenToCanonicalCodes)
+                        .filter((code) => EU_ALLERGEN_CODES.includes(code))
+                )
+            )
+        );
         setMaxBudgetInput(
             data.max_budget !== null && data.max_budget !== undefined
                 ? String(data.max_budget)
@@ -206,14 +218,14 @@ export function AllergenPreferencesForm() {
 
                 <div className="grid gap-3 sm:grid-cols-2">
                     {EU_ALLERGENS.map((item) => {
-                        const checked = excludedAllergens.includes(item.key);
+                        const checked = excludedAllergens.includes(item.code);
                         const inputId = `allergen-${item.enLabel
                             .toLowerCase()
                             .replace(/[^a-z0-9]+/g, '-')}`;
 
                         return (
                             <label
-                                key={item.key}
+                                key={item.code}
                                 htmlFor={inputId}
                                 className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition ${
                                     checked
@@ -225,7 +237,7 @@ export function AllergenPreferencesForm() {
                                     id={inputId}
                                     type="checkbox"
                                     checked={checked}
-                                    onChange={() => toggleAllergen(item.key)}
+                                    onChange={() => toggleAllergen(item.code)}
                                     className="mt-0.5 h-4 w-4 rounded border-gray-300 text-red-600 focus:ring-red-500"
                                 />
                                 <div className="min-w-0 flex-1">

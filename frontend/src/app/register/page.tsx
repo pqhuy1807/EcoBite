@@ -3,21 +3,17 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { apiClient } from '@/lib/api-client';
-
-type AccountRole = 'customer' | 'store-partner';
-type PartnerSubRole = 'Manager' | 'Member';
+import { extractApiErrorMessage } from '@/lib/api-client';
+import { authService } from '@/services/auth.service';
+import type { RegisterRequest } from '@/types/api';
 
 export default function RegisterPage() {
     const router = useRouter();
-    const [role, setRole] = useState<AccountRole>('customer');
-    const [subRole, setSubRole] = useState<PartnerSubRole>('Manager');
 
-    const [username, setUsername] = useState('');
+    const [fullName, setFullName] = useState('');
     const [email, setEmail] = useState('');
+    const [phone, setPhone] = useState('');
     const [password, setPassword] = useState('');
-    const [workspaceId, setWorkspaceId] = useState('');
-    const [workspacePin, setWorkspacePin] = useState('');
 
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
@@ -26,45 +22,38 @@ export default function RegisterPage() {
         e.preventDefault();
         setError(null);
 
-        if (!username || !email) {
-            setError('Vui lòng nhập đầy đủ Username và Email.');
+        const trimmedName = fullName.trim();
+        const trimmedEmail = email.trim();
+        const trimmedPhone = phone.trim();
+
+        if (!trimmedName || !trimmedEmail) {
+            setError('Vui lòng nhập đầy đủ họ tên và email.');
             return;
         }
 
-        if (role === 'store-partner' && subRole === 'Member') {
-            if (!workspaceId || !workspacePin) {
-                setError('Vui lòng nhập Workspace ID và mã PIN.');
-                return;
-            }
-        } else if (password.length < 9) {
-            setError('Mật khẩu cần dài ít nhất 9 ký tự.');
+        if (password.length < 8) {
+            setError('Mật khẩu cần dài ít nhất 8 ký tự.');
             return;
         }
+
+        const payload: RegisterRequest = {
+            full_name: trimmedName,
+            email: trimmedEmail,
+            password,
+            ...(trimmedPhone ? { phone: trimmedPhone } : {}),
+        };
 
         setIsLoading(true);
         try {
-            const backendRole = role === 'customer' ? 'CONSUMER' : 'STORE_PARTNER';
-            await apiClient.post('/auth/register', {
-                full_name: username,
-                email,
-                password:
-                    role === 'store-partner' && subRole === 'Member'
-                        ? workspacePin
-                        : password,
-                role: backendRole,
-                workspace_id:
-                    role === 'store-partner' && subRole === 'Member'
-                        ? workspaceId
-                        : undefined,
-            });
-
-            if (backendRole === 'STORE_PARTNER') {
-                router.push('/onboard');
-            } else {
-                router.push('/login');
-            }
-        } catch {
-            setError('Đăng ký không thành công. Email có thể đã tồn tại.');
+            await authService.register(payload);
+            router.push('/login');
+        } catch (err: unknown) {
+            setError(
+                extractApiErrorMessage(
+                    err,
+                    'Đăng ký không thành công. Email có thể đã tồn tại.'
+                )
+            );
         } finally {
             setIsLoading(false);
         }
@@ -79,141 +68,100 @@ export default function RegisterPage() {
                         Ecobite platform
                     </h1>
                     <p className="mt-2 text-sm text-gray-600">Your Food Rescue Friend</p>
+                    <p className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50/70 p-3 text-xs leading-relaxed text-emerald-900">
+                        Dành cho Người giải cứu thực phẩm (Consumer). Đối tác cửa hàng vui
+                        lòng liên hệ quản trị viên EcoBite để được cấp tài khoản.
+                    </p>
                 </div>
 
-                {/* Cột phải: Biểu mẫu Đăng ký */}
+                {/* Cột phải: Biểu mẫu Đăng ký Consumer */}
                 <div className="md:col-span-7">
-                    {/* Nút chọn vai trò: customer | store-partner */}
-                    <div className="mb-5 grid grid-cols-2 gap-3">
-                        <button
-                            type="button"
-                            onClick={() => setRole('customer')}
-                            className={`rounded-lg py-2.5 text-xs font-medium transition ${role === 'customer'
-                                    ? 'bg-[#1E703D] text-white shadow-sm'
-                                    : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
-                                }`}
-                        >
-                            customer
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setRole('store-partner')}
-                            className={`rounded-lg py-2.5 text-xs font-medium transition ${role === 'store-partner'
-                                    ? 'bg-[#1E703D] text-white shadow-sm'
-                                    : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
-                                }`}
-                        >
-                            store-partner
-                        </button>
+                    <div className="mb-5">
+                        <h2 className="text-2xl font-bold text-gray-900">
+                            Tạo tài khoản Người giải cứu
+                        </h2>
+                        <p className="mt-1 text-sm text-gray-600">
+                            Đăng ký miễn phí để đặt món giải cứu và tích Điểm Xanh.
+                        </p>
                     </div>
 
-                    {/* Thanh chọn phụ khi là store-partner: Manager | Member */}
-                    {role === 'store-partner' && (
-                        <div className="mb-5 flex items-center gap-4">
-                            <span className="text-sm font-medium text-gray-800">
-                                You are?
-                            </span>
-                            <div className="grid flex-1 grid-cols-2 rounded-full bg-[#F1F6F2] p-1">
-                                <button
-                                    type="button"
-                                    onClick={() => setSubRole('Manager')}
-                                    className={`rounded-full py-1.5 text-xs font-medium transition ${subRole === 'Manager'
-                                            ? 'bg-[#1E703D] text-white shadow-sm'
-                                            : 'text-gray-700 hover:text-gray-900'
-                                        }`}
-                                >
-                                    Manager
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setSubRole('Member')}
-                                    className={`rounded-full py-1.5 text-xs font-medium transition ${subRole === 'Member'
-                                            ? 'bg-[#1E703D] text-white shadow-sm'
-                                            : 'text-gray-700 hover:text-gray-900'
-                                        }`}
-                                >
-                                    Member
-                                </button>
-                            </div>
-                        </div>
-                    )}
-
                     {error && (
-                        <div className="mb-4 rounded-xl border border-red-300 bg-[#FEF2F2] p-3 text-xs text-red-600">
+                        <div
+                            role="alert"
+                            className="mb-4 rounded-xl border border-red-300 bg-[#FEF2F2] p-3 text-xs text-red-600"
+                        >
                             {error}
                         </div>
                     )}
 
                     <form onSubmit={handleSubmit} className="space-y-4">
                         <div>
-                            <label className="mb-1.5 block text-sm font-medium text-gray-800">
-                                Username
+                            <label
+                                htmlFor="register-full-name"
+                                className="mb-1.5 block text-sm font-medium text-gray-800"
+                            >
+                                Họ và tên
                             </label>
                             <input
+                                id="register-full-name"
                                 type="text"
-                                value={username}
-                                onChange={(e) => setUsername(e.target.value)}
-                                placeholder="How should we call you?"
+                                value={fullName}
+                                onChange={(e) => setFullName(e.target.value)}
+                                placeholder="Nguyễn Văn An"
                                 className="w-full rounded-xl border border-transparent bg-[#F1F6F2] px-4 py-3 text-sm text-gray-900 placeholder-gray-400 outline-none transition focus:border-[#1E703D] focus:bg-white"
                             />
                         </div>
 
                         <div>
-                            <label className="mb-1.5 block text-sm font-medium text-gray-800">
+                            <label
+                                htmlFor="register-email"
+                                className="mb-1.5 block text-sm font-medium text-gray-800"
+                            >
                                 Email Address
                             </label>
                             <input
+                                id="register-email"
                                 type="email"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
-                                placeholder="Peter@example.com"
+                                placeholder="peter@example.com"
                                 className="w-full rounded-xl border border-transparent bg-[#F1F6F2] px-4 py-3 text-sm text-gray-900 placeholder-gray-400 outline-none transition focus:border-[#1E703D] focus:bg-white"
                             />
                         </div>
 
-                        {/* Nhánh Member của store-partner */}
-                        {role === 'store-partner' && subRole === 'Member' ? (
-                            <>
-                                <div>
-                                    <label className="mb-1.5 block text-sm font-medium text-gray-800">
-                                        Workspace ID
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={workspaceId}
-                                        onChange={(e) => setWorkspaceId(e.target.value)}
-                                        placeholder="Enter the ID given by your Manager"
-                                        className="w-full rounded-xl border border-transparent bg-[#F1F6F2] px-4 py-3 text-sm text-gray-900 placeholder-gray-400 outline-none transition focus:border-[#1E703D] focus:bg-white"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="mb-1.5 block text-sm font-medium text-gray-800">
-                                        Workspace Password
-                                    </label>
-                                    <input
-                                        type="password"
-                                        value={workspacePin}
-                                        onChange={(e) => setWorkspacePin(e.target.value)}
-                                        placeholder="PIN code for workspace"
-                                        className="w-full rounded-xl border border-transparent bg-[#F1F6F2] px-4 py-3 text-sm text-gray-900 placeholder-gray-400 outline-none transition focus:border-[#1E703D] focus:bg-white"
-                                    />
-                                </div>
-                            </>
-                        ) : (
-                            /* Nhánh Customer hoặc Store Manager */
-                            <div>
-                                <label className="mb-1.5 block text-sm font-medium text-gray-800">
-                                    Password
-                                </label>
-                                <input
-                                    type="password"
-                                    value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
-                                    placeholder="The password should be longer than 9 characters"
-                                    className="w-full rounded-xl border border-transparent bg-[#F1F6F2] px-4 py-3 text-sm text-gray-900 placeholder-gray-400 outline-none transition focus:border-[#1E703D] focus:bg-white"
-                                />
-                            </div>
-                        )}
+                        <div>
+                            <label
+                                htmlFor="register-phone"
+                                className="mb-1.5 block text-sm font-medium text-gray-800"
+                            >
+                                Số điện thoại <span className="text-xs text-gray-400">(tùy chọn)</span>
+                            </label>
+                            <input
+                                id="register-phone"
+                                type="tel"
+                                value={phone}
+                                onChange={(e) => setPhone(e.target.value)}
+                                placeholder="0901234567"
+                                className="w-full rounded-xl border border-transparent bg-[#F1F6F2] px-4 py-3 text-sm text-gray-900 placeholder-gray-400 outline-none transition focus:border-[#1E703D] focus:bg-white"
+                            />
+                        </div>
+
+                        <div>
+                            <label
+                                htmlFor="register-password"
+                                className="mb-1.5 block text-sm font-medium text-gray-800"
+                            >
+                                Password
+                            </label>
+                            <input
+                                id="register-password"
+                                type="password"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                placeholder="Ít nhất 8 ký tự"
+                                className="w-full rounded-xl border border-transparent bg-[#F1F6F2] px-4 py-3 text-sm text-gray-900 placeholder-gray-400 outline-none transition focus:border-[#1E703D] focus:bg-white"
+                            />
+                        </div>
 
                         <button
                             type="submit"

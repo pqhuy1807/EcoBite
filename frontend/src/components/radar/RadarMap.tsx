@@ -106,7 +106,7 @@ export default function RadarMap({
     const activeDish = selectedDish || dishes[0] || null;
 
     return (
-        <div className="relative h-[520px] w-full overflow-hidden rounded-2xl border border-gray-200 bg-[#E8F0EB] lg:h-full">
+        <div className="relative isolate z-0 h-[520px] w-full overflow-hidden rounded-2xl border border-gray-200 bg-[#E8F0EB] lg:h-full">
             <link
                 rel="stylesheet"
                 href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -144,8 +144,13 @@ export default function RadarMap({
                         <h4 className="truncate text-xs font-bold text-gray-900">
                             {activeDish.storeName}
                         </h4>
-                        <p className="text-[11px] text-gray-500">
-                            {activeDish.distanceText} • Nhận trước 18:30
+                        <p className="truncate text-[11px] text-gray-500">
+                            {activeDish.distanceText} •{' '}
+                            {activeDish.isBeforePickupStart && activeDish.pickupStartTime
+                                ? `Mở đón từ ${activeDish.pickupStartTime}`
+                                : activeDish.pickupEndTime
+                                  ? `Nhận trước ${activeDish.pickupEndTime}`
+                                  : activeDish.tagCaption}
                         </p>
                         <p className="mt-0.5 text-sm font-extrabold text-[#0F8A5F]">
                             {activeDish.discountedPrice.toLocaleString('vi-VN')}đ
@@ -153,8 +158,19 @@ export default function RadarMap({
                     </div>
                     <button
                         type="button"
+                        disabled={Boolean(activeDish.isBeforePickupStart)}
+                        aria-label={
+                            activeDish.isBeforePickupStart && activeDish.pickupStartTime
+                                ? `Mở đón từ ${activeDish.pickupStartTime}`
+                                : `Cứu món ${activeDish.name}`
+                        }
+                        title={
+                            activeDish.isBeforePickupStart && activeDish.pickupStartTime
+                                ? `Mở đón từ ${activeDish.pickupStartTime}`
+                                : 'Cứu món ngay'
+                        }
                         onClick={() => onRescueClick?.(activeDish)}
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E6F7F0] text-xs font-bold text-[#0F8A5F] hover:bg-[#10B981] hover:text-white"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E6F7F0] text-xs font-bold text-[#0F8A5F] hover:bg-[#10B981] hover:text-white disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400"
                     >
                         →
                     </button>

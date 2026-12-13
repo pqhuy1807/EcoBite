@@ -1,0 +1,45 @@
+# EcoBite Backend - Docker build context exclusions
+# Guardrail #1: NEVER bundle secrets or local environment files into Docker images.
+
+# Environment files & secrets
+.env
+.env.*
+!.env.example
+
+# Local virtualenvs & Python artifacts
+.venv
+venv
+venv_backend
+__pycache__
+*.py[cod]
+*$py.class
+*.egg-info
+.eggs
+dist
+build
+
+# Test & static-analysis caches
+tests
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.hypothesis
+.coverage
+htmlcov
+coverage.xml
+
+# Local databases & logs
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Version control & IDE
+.git
+.gitignore
+.vscode
+.idea
+*.swp
+.DS_Store
+README.md
+SETUP.md

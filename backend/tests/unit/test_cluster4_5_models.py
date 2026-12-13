@@ -9,7 +9,9 @@ from decimal import Decimal
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import selectinload
 
 from app.models.dish import Dish
 from app.models.gamification import (
@@ -166,13 +168,19 @@ async def test_green_points_ledger_persistence(db_session, setup_cluster4_5_enti
     db_session.add(ledger_entry)
     await db_session.commit()
     await db_session.refresh(ledger_entry)
-    await db_session.refresh(consumer)
+    loaded_consumer = (
+        await db_session.execute(
+            select(User)
+            .where(User.id == consumer.id)
+            .options(selectinload(User.green_points_records))
+        )
+    ).scalar_one()
 
     assert isinstance(ledger_entry.id, uuid.UUID)
     assert ledger_entry.points_change == 30
     assert ledger_entry.action_type == PointActionType.ORDER_RESCUE
-    assert len(consumer.green_points_records) == 1
-    assert consumer.green_points_records[0].id == ledger_entry.id
+    assert len(loaded_consumer.green_points_records) == 1
+    assert loaded_consumer.green_points_records[0].id == ledger_entry.id
 
     # Verify DTO serialization
     dto = GreenPointsLedgerResponse.model_validate(ledger_entry)
@@ -206,24 +214,36 @@ async def test_voucher_and_claim_flow(db_session, setup_cluster4_5_entities) -> 
     db_session.add(user_voucher)
     await db_session.commit()
     await db_session.refresh(user_voucher)
-    await db_session.refresh(consumer)
+    loaded_consumer = (
+        await db_session.execute(
+            select(User)
+            .where(User.id == consumer.id)
+            .options(selectinload(User.user_vouchers).selectinload(UserVoucher.voucher))
+        )
+    ).scalar_one()
 
-    assert len(consumer.user_vouchers) == 1
-    assert consumer.user_vouchers[0].is_used is False
-    assert consumer.user_vouchers[0].voucher.code == "GREENBITE15"
+    assert len(loaded_consumer.user_vouchers) == 1
+    assert loaded_consumer.user_vouchers[0].is_used is False
+    assert loaded_consumer.user_vouchers[0].voucher.code == "GREENBITE15"
 
     # Mark as used in checkout
     user_voucher.is_used = True
     user_voucher.used_at = datetime.now(UTC)
     await db_session.commit()
-    await db_session.refresh(user_voucher)
+    loaded_uv = (
+        await db_session.execute(
+            select(UserVoucher)
+            .where(UserVoucher.id == user_voucher.id)
+            .options(selectinload(UserVoucher.voucher))
+        )
+    ).scalar_one()
 
-    assert user_voucher.is_used is True
+    assert loaded_uv.is_used is True
 
     # DTO Response Validation
     voucher_dto = VoucherResponse.model_validate(voucher)
     assert voucher_dto.code == "GREENBITE15"
-    claim_dto = UserVoucherResponse.model_validate(user_voucher)
+    claim_dto = UserVoucherResponse.model_validate(loaded_uv)
     assert claim_dto.is_used is True
 
 
@@ -247,10 +267,14 @@ async def test_review_unique_per_order_and_check_constraint(
     db_session.add(review)
     await db_session.commit()
     await db_session.refresh(review)
-    await db_session.refresh(order)
+    loaded_order = (
+        await db_session.execute(
+            select(Order).where(Order.id == order.id).options(selectinload(Order.review))
+        )
+    ).scalar_one()
 
-    assert order.review is not None
-    assert order.review.id == review.id
+    assert loaded_order.review is not None
+    assert loaded_order.review.id == review.id
     assert review.rating == 5
 
     # Test DTO serialization
@@ -288,11 +312,15 @@ async def test_notification_persistence_and_read(db_session, setup_cluster4_5_en
     db_session.add(notif)
     await db_session.commit()
     await db_session.refresh(notif)
-    await db_session.refresh(consumer)
+    loaded_consumer = (
+        await db_session.execute(
+            select(User).where(User.id == consumer.id).options(selectinload(User.notifications))
+        )
+    ).scalar_one()
 
-    assert len(consumer.notifications) == 1
-    assert consumer.notifications[0].is_read is False
-    assert consumer.notifications[0].type == NotificationType.ORDER_UPDATE
+    assert len(loaded_consumer.notifications) == 1
+    assert loaded_consumer.notifications[0].is_read is False
+    assert loaded_consumer.notifications[0].type == NotificationType.ORDER_UPDATE
 
     # Mark as read
     notif.is_read = True

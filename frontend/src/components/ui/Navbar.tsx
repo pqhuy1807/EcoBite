@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import {
     Award,
     BookOpen,
@@ -74,6 +75,7 @@ function getNavItemsByRole(user: User | null): NavItem[] {
 export function Navbar() {
     const pathname = usePathname();
     const router = useRouter();
+    const queryClient = useQueryClient();
     const [user, setUser] = useState<User | null>(null);
 
     useEffect(() => {
@@ -89,6 +91,7 @@ export function Navbar() {
 
     const handleLogout = () => {
         authService.logout();
+        queryClient.clear();
         setUser(null);
         router.push('/login');
     };
@@ -159,6 +162,7 @@ export function Navbar() {
                             <button
                                 type="button"
                                 onClick={handleLogout}
+                                aria-label="Đăng xuất"
                                 className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
                             >
                                 <LogOut className="h-4 w-4" />
@@ -185,8 +189,11 @@ export function Navbar() {
                 </div>
             </div>
 
-            {navItems.length > 1 && (
-                <nav className="flex items-center gap-4 overflow-x-auto border-t border-gray-100 px-4 py-2 md:hidden">
+            {navItems.length > 1 && user?.role !== 'CONSUMER' && (
+                <nav
+                    aria-label="Điều hướng di động"
+                    className="flex items-center gap-4 overflow-x-auto border-t border-gray-100 px-4 py-2 md:hidden"
+                >
                     {navItems.map((item) => {
                         const Icon = item.icon;
                         const isActive =

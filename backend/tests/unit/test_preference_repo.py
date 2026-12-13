@@ -8,9 +8,15 @@ Covers:
     atomicity on SQLite
 """
 
+from decimal import Decimal
+
 import pytest
 
-from app.core.allergens import expand_sql_exclusion_terms, normalize_allergens
+from app.core.allergens import (
+    expand_sql_exact_terms,
+    expand_sql_exclusion_terms,
+    normalize_allergens,
+)
 from app.models.user import DietaryPreference, User, UserPreference, UserRole
 from app.repositories import preference_repo
 from app.schemas.nlp import EUAllergen
@@ -114,9 +120,13 @@ class TestExpandSqlExclusionTerms:
         assert "fish" in tokens
         assert "tom" in tokens
         assert "cua" in tokens
-        assert "ca" not in tokens  # too short
-        assert "nuoc" in tokens
-        assert "mam" in tokens
+        assert "ca" not in tokens  # too short for LIKE
+        assert "nuoc mam" in tokens
+        assert "nước mắm" in tokens
+        assert "nuoc" not in tokens  # ambiguous single word must not pollute LIKE
+
+        exact = expand_sql_exact_terms(["CRUSTACEANS", "MOLLUSCS", "FISH"])
+        assert {"ca", "cá", "Cá", "so", "sò", "Sò", "oc", "ốc", "Ốc"} <= set(exact)
 
     def test_deduplicated_sorted(self) -> None:
         """Output is deduplicated and sorted."""
@@ -238,6 +248,37 @@ async def test_preference_one_to_one_uniqueness(db_session) -> None:
     )
     rows = prefs.scalars().all()
     assert len(rows) == 1
+
+
+@pytest.mark.asyncio
+async def test_create_or_update_max_budget_preserve_and_clear_to_none(db_session) -> None:
+    """Omitting max_budget preserves it; passing max_budget=None clears it to None."""
+    user = await _create_user(db_session, email="budget-clear@ecobite.vn")
+    pref = await preference_repo.create_or_update(
+        db_session,
+        user.id,
+        max_budget=Decimal("50000"),
+        preferred_categories=["RICE"],
+    )
+    assert pref.max_budget == Decimal("50000")
+
+    # Omitted max_budget preserves existing value
+    pref = await preference_repo.create_or_update(
+        db_session,
+        user.id,
+        dietary_preference=DietaryPreference.VEGAN,
+    )
+    assert pref.max_budget == Decimal("50000")
+    assert pref.dietary_preference == DietaryPreference.VEGAN
+
+    # Explicit max_budget=None clears it
+    pref = await preference_repo.create_or_update(
+        db_session,
+        user.id,
+        max_budget=None,
+    )
+    assert pref.max_budget is None
+    assert pref.dietary_preference == DietaryPreference.VEGAN
 
 
 __all__ = [

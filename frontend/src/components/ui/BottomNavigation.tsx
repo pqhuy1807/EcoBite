@@ -54,7 +54,8 @@ export function BottomNavigation() {
                     { href: '/orders', label: 'Đơn của tôi', icon: ShoppingBag },
                     {
                         href: '/profile/preferences',
-                        label: 'Khẩu vị & Dị ứng',
+                        label: 'Khẩu vị',
+                        title: 'Khẩu vị & Dị ứng',
                         icon: SlidersHorizontal,
                     },
                     { href: '/green-points', label: 'Điểm Xanh', icon: Award },
@@ -79,6 +80,8 @@ export function BottomNavigation() {
                         <Link
                             key={item.href}
                             href={item.href}
+                            title={'title' in item ? item.title : item.label}
+                            aria-label={'title' in item ? item.title : item.label}
                             className={cn(
                                 'flex flex-col items-center justify-center gap-1 px-1.5 py-1 text-[11px] font-medium transition-colors',
                                 isActive

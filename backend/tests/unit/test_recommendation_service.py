@@ -591,3 +591,294 @@ async def test_missing_or_placeholder_gemini_key_uses_fallback_without_redis(
         ],
     )
     assert "Pho fallback" in next(iter(result.values()))
+
+
+# --------------------------------------------------------------------------- #
+# C4: Real google-genai t_schema compatibility (zero AnyOf errors)
+# --------------------------------------------------------------------------- #
+
+
+def test_gemini_response_schemas_pass_real_genai_t_schema() -> None:
+    """Both _GeminiSemanticSearchFilter and _JustificationBatch must pass t_schema."""
+    from google.genai import Client, _transformers
+
+    from app.services.recommendation_service import _GeminiSemanticSearchFilter
+
+    client = Client(api_key="dummy")
+    sem_schema = _transformers.t_schema(client._api_client, _GeminiSemanticSearchFilter)
+    just_schema = _transformers.t_schema(client._api_client, _JustificationBatch)
+
+    assert sem_schema is not None
+    assert sem_schema.properties is not None
+    assert "max_price" in sem_schema.properties
+    assert just_schema is not None
+    assert just_schema.properties is not None
+    assert "justifications" in just_schema.properties
+
+
+@pytest.mark.asyncio
+async def test_semantic_search_uses_gemini_compatible_schema_and_converts_decimal(
+    db_session: AsyncSession,
+) -> None:
+    """_extract_semantic_filters passes _GeminiSemanticSearchFilter & converts float to Decimal."""
+    from app.services.recommendation_service import _GeminiSemanticSearchFilter
+
+    captured_configs: list[Any] = []
+
+    class _CapturingGemini:
+        async def generate_content(self, *, model: str, contents: str, config: Any) -> Any:
+            captured_configs.append(config)
+            return _FakeGeminiResponse(
+                _GeminiSemanticSearchFilter(
+                    max_price=28500.0,
+                    categories=[ItemCategory.NOODLES],
+                    dietary=DietaryPreference.VEGETARIAN,
+                    keywords=["pho"],
+                    excluded_allergens=["đậu phộng"],
+                )
+            )
+
+    service = RecommendationService(db_session, gemini_client=_CapturingGemini())
+    filters, is_fallback = await service._extract_semantic_filters("Phở chay dưới 28.5k")
+
+    assert is_fallback is False
+    assert captured_configs[0]["response_schema"] is _GeminiSemanticSearchFilter
+    assert isinstance(filters, SemanticSearchFilter)
+    assert filters.max_price == Decimal("28500")
+    assert filters.categories == [ItemCategory.NOODLES]
+    assert filters.dietary == DietaryPreference.VEGETARIAN
+    assert filters.excluded_allergens == ["PEANUTS"]
+
+
+# --------------------------------------------------------------------------- #
+# H9: Regex fallback word boundaries, multi-category, dietary keywords, negations
+# --------------------------------------------------------------------------- #
+
+
+def test_fallback_semantic_filters_word_boundaries_and_multi_category() -> None:
+    from app.services.recommendation_service import (
+        _extract_query_exclusions,
+        _fallback_semantic_filters,
+    )
+
+    # "đậu phộng" must NEVER trigger "pho" -> NOODLES; dietary/negated words don't pollute keywords
+    vegan_no_peanut = _fallback_semantic_filters("Đồ chay không đậu phộng")
+    assert vegan_no_peanut.categories == []
+    assert vegan_no_peanut.dietary == DietaryPreference.VEGETARIAN
+    assert vegan_no_peanut.excluded_allergens == ["PEANUTS"]
+    assert vegan_no_peanut.keywords == []
+
+    # "Tìm đồ ăn chay gần đây" must leave keywords empty so vegetarian dishes aren't discarded
+    nearby_veg = _fallback_semantic_filters("Tìm đồ ăn chay gần đây")
+    assert nearby_veg.categories == []
+    assert nearby_veg.dietary == DietaryPreference.VEGETARIAN
+    assert nearby_veg.keywords == []
+
+    # Multi-category extraction: BAKERY AND BEVERAGE both present (no elif short-circuit)
+    bakery_and_coffee = _fallback_semantic_filters("Bánh mì và cà phê")
+    assert ItemCategory.BAKERY in bakery_and_coffee.categories
+    assert ItemCategory.BEVERAGE in bakery_and_coffee.categories
+
+    # Negated non-allergen culinary preferences must NOT become false-positive allergens
+    assert _extract_query_exclusions("Phở bò không hành") == []
+    assert _extract_query_exclusions("Bún bò không cay") == []
+    assert _extract_query_exclusions("Bánh mì không cần nóng") == []
+    assert _extract_query_exclusions("Bánh mì không cà chua") == []
+    assert _extract_query_exclusions("Đồ chay không đậu phộng") == ["PEANUTS"]
+    # Longest non-overlapping match: "óc chó" -> TREE_NUTS only (not MOLLUSCS "oc")
+    assert _extract_query_exclusions("Bánh không óc chó") == ["TREE_NUTS"]
+
+
+@pytest.mark.asyncio
+async def test_semantic_search_fallback_returns_valid_vegan_dish_for_veg_queries(
+    db_session: AsyncSession,
+) -> None:
+    """'Đồ chay không đậu phộng' & 'Tìm đồ ăn chay gần đây' return valid vegan dishes."""
+    user = await _create_user(db_session, email="veg-semantic@ecobite.vn")
+    store = await _create_store(db_session, owner=user, lat=10.77, lng=106.70)
+    await _create_dish(
+        db_session,
+        store=store,
+        name="Đậu hũ nấm rơm",
+        category=ItemCategory.RICE,
+        dietary_type=DietaryType.VEGAN,
+    )
+    await _create_dish(
+        db_session,
+        store=store,
+        name="Gỏi cuốn chay đậu phộng",
+        category=ItemCategory.OTHER,
+        dietary_type=DietaryType.VEGAN,
+        allergens=[{"allergen": "Đậu phộng", "risk_level": "HIGH", "source": "EXPLICIT"}],
+    )
+    await _create_dish(
+        db_session,
+        store=store,
+        name="Cơm sườn nướng",
+        category=ItemCategory.RICE,
+        dietary_type=DietaryType.NON_VEGAN,
+    )
+
+    service = RecommendationService(db_session, gemini_client=None)
+
+    res1 = await service.search_semantic(
+        user_id=str(user.id),
+        query="Đồ chay không đậu phộng",
+        lat=10.77,
+        lng=106.70,
+        radius_km=3.0,
+    )
+    assert [i["name"] for i in res1["items"]] == ["Đậu hũ nấm rơm"]
+
+    res2 = await service.search_semantic(
+        user_id=str(user.id),
+        query="Tìm đồ ăn chay gần đây",
+        lat=10.77,
+        lng=106.70,
+        radius_km=3.0,
+    )
+    assert {i["name"] for i in res2["items"]} == {"Đậu hũ nấm rơm", "Gỏi cuốn chay đậu phộng"}
+
+
+# --------------------------------------------------------------------------- #
+# H10 + H1-Rec: get_personalized dietary SQL filter, max_budget, allergen norm, VN TZ
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.asyncio
+async def test_get_personalized_filters_vegan_vegetarian_in_sql_and_enforces_max_budget(
+    db_session: AsyncSession,
+) -> None:
+    """VEGAN/VEGETARIAN users never get NON_VEGAN dishes; dishes above max_budget are skipped."""
+    user = await _create_user(db_session, email="diet-budget@ecobite.vn")
+    store = await _create_store(db_session, owner=user, lat=10.77, lng=106.70)
+
+    await _create_dish(
+        db_session,
+        store=store,
+        name="Com chay re",
+        dietary_type=DietaryType.VEGAN,
+        original_price=Decimal("40000"),
+        override_discounted_price=Decimal("20000"),
+    )
+    await _create_dish(
+        db_session,
+        store=store,
+        name="Com chay dat",
+        dietary_type=DietaryType.VEGAN,
+        original_price=Decimal("80000"),
+        override_discounted_price=Decimal("50000"),
+    )
+    await _create_dish(
+        db_session,
+        store=store,
+        name="Banh flan vegetarian",
+        dietary_type=DietaryType.VEGETARIAN,
+        original_price=Decimal("30000"),
+        override_discounted_price=Decimal("15000"),
+    )
+    await _create_dish(
+        db_session,
+        store=store,
+        name="Com suon non-vegan",
+        dietary_type=DietaryType.NON_VEGAN,
+        original_price=Decimal("30000"),
+        override_discounted_price=Decimal("15000"),
+    )
+
+    # VEGAN + max_budget=30000 -> only "Com chay re"
+    await preference_repo.create_or_update(
+        db_session,
+        user.id,
+        dietary_preference=DietaryPreference.VEGAN,
+        max_budget=Decimal("30000"),
+    )
+    service = RecommendationService(db_session, gemini_client=None)
+    vegan_res = await service.get_personalized(
+        user_id=str(user.id), lat=10.77, lng=106.70, radius_km=3.0, top_k=10
+    )
+    assert [i["name"] for i in vegan_res["items"]] == ["Com chay re"]
+
+    # VEGETARIAN + max_budget=30000 -> "Com chay re" and "Banh flan vegetarian", never NON_VEGAN
+    await preference_repo.create_or_update(
+        db_session,
+        user.id,
+        dietary_preference=DietaryPreference.VEGETARIAN,
+        max_budget=Decimal("30000"),
+    )
+    veg_res = await service.get_personalized(
+        user_id=str(user.id), lat=10.77, lng=106.70, radius_km=3.0, top_k=10
+    )
+    assert {i["name"] for i in veg_res["items"]} == {"Com chay re", "Banh flan vegetarian"}
+
+
+@pytest.mark.asyncio
+async def test_get_personalized_normalizes_non_canonical_stored_allergens(
+    db_session: AsyncSession,
+) -> None:
+    """Even if legacy/raw Vietnamese allergens exist in user_preferences, SQL excludes them."""
+    user = await _create_user(db_session, email="legacy-pref@ecobite.vn")
+    store = await _create_store(db_session, owner=user, lat=10.77, lng=106.70)
+
+    # Write non-canonical raw Vietnamese string directly into DB row
+    pref = UserPreference(
+        user_id=user.id,
+        preferred_categories=[],
+        dietary_preference=DietaryPreference.NONE,
+        excluded_allergens=["Hải sản"],
+        max_budget=None,
+    )
+    db_session.add(pref)
+    await _create_dish(
+        db_session,
+        store=store,
+        name="Cá kho",
+        allergens=[{"allergen": "Cá", "risk_level": "HIGH", "source": "EXPLICIT"}],
+    )
+    await _create_dish(db_session, store=store, name="Cơm gà", allergens=[])
+    await db_session.commit()
+
+    service = RecommendationService(db_session, gemini_client=None)
+    result = await service.get_personalized(
+        user_id=str(user.id), lat=10.77, lng=106.70, radius_km=3.0, top_k=10
+    )
+    assert [i["name"] for i in result["items"]] == ["Cơm gà"]
+
+
+def test_current_price_uses_vietnam_timezone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """_current_price must pass Asia/Ho_Chi_Minh time into DishService discount calculation."""
+    from datetime import datetime
+
+    from app.core.time import VIETNAM_TZ
+
+    # Rush window: 19:15..20:00 (45 min before 20:00) -> 70% off = 30,000 from 100,000
+    rush_vn = datetime(2026, 12, 4, 19, 30, 0, tzinfo=VIETNAM_TZ)
+    monkeypatch.setattr(recommendation_service_module, "now_vietnam", lambda: rush_vn)
+
+    dish = SimpleNamespace(
+        original_price=Decimal("100000"),
+        rescue_price=Decimal("50000"),
+        pickup_start_time=time(17, 0),
+        pickup_end_time=time(20, 0),
+        override_discounted_price=None,
+        rule_discount_start_time=None,
+    )
+    price, rush_active = RecommendationService._current_price(dish)
+    assert rush_active is True
+    assert price == Decimal("30000.00")
+
+
+def test_explicit_none_gemini_client_disables_configured_adapter(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Passing gemini_client=None must never invoke _configured_gemini_adapter()."""
+    sentinel_client = _FakeGeminiClient()
+    monkeypatch.setattr(
+        recommendation_service_module, "_configured_gemini_adapter", lambda: sentinel_client
+    )
+
+    offline_svc = RecommendationService(db_session, gemini_client=None)
+    assert offline_svc.gemini_client is None
+
+    default_svc = RecommendationService(db_session)
+    assert default_svc.gemini_client is sentinel_client

@@ -193,6 +193,7 @@ class TestQuickPostFoundation:
         db_session: AsyncSession,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
+        monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
         monkeypatch.setattr(settings, "GEMINI_TEST_API", "")
         monkeypatch.setattr(settings, "GEMINI_DEMO_API", "")
         monkeypatch.setattr(settings, "GEMINI_USE_DEMO_KEY", False)
@@ -1417,6 +1418,182 @@ class TestEvidenceGroundedAllergenVerification:
         for warning in by_allergen.values():
             assert warning.source == DetectionSource.INFERRED.value
             assert warning.verification_status == EvidenceVerificationStatus.VERIFIED_CATALOG.value
+
+    async def test_audio_plus_text_preserves_spoken_explicit_allergens_as_unverified_audio(
+        self,
+        db_session: AsyncSession,
+        store_partner: dict[str, Any],
+    ) -> None:
+        """Spoken EXPLICIT warnings in audio+text mode stay EXPLICIT/UNVERIFIED_AUDIO."""
+        extracted = QuickPostExtractionResponse(
+            pickup_start="18:00:00",
+            pickup_end="20:30:00",
+            items=[
+                SurplusDishItem(
+                    dish_name="Bún thịt nướng",
+                    quantity=4,
+                    allergens=[
+                        NLPAllergenWarning(
+                            allergen=EUAllergen.PEANUTS,
+                            risk_level=AllergenRiskLevel.HIGH,
+                            source=DetectionSource.EXPLICIT,
+                            reason="Chủ quán nói trong audio có đậu phộng rang",
+                            evidence_span="đậu phộng rang",
+                        ),
+                        NLPAllergenWarning(
+                            allergen=EUAllergen.SESAME,
+                            risk_level=AllergenRiskLevel.MEDIUM,
+                            source=DetectionSource.EXPLICIT,
+                            reason="Chủ quán nói trong audio có mè rang",
+                            evidence_span=None,
+                        ),
+                        NLPAllergenWarning(
+                            allergen=EUAllergen.MILK,
+                            risk_level=AllergenRiskLevel.HIGH,
+                            source=DetectionSource.EXPLICIT,
+                            reason="Chủ quán ghi chú trong text có sữa đặc",
+                            evidence_span="sữa đặc",
+                        ),
+                    ],
+                )
+            ],
+        )
+        service = QuickPostService(
+            db_session,
+            gemini_client=FakeGeminiClient(response=FakeResponse(parsed=extracted)),
+        )
+
+        # Short text note mentions only "sữa đặc"; peanuts & sesame came from audio
+        result = await service.parse_dish_nlp(
+            owner_id=store_partner["user"].id,
+            raw_text="Nhớ ghi thêm có sữa đặc",
+            audio_bytes=b"fake-webm-audio",
+            audio_mime_type="audio/webm;codecs=opus",
+            audio_filename="note.webm",
+        )
+
+        by_allergen = {a.allergen: a for a in result.items[0].allergens}
+        assert by_allergen[EUAllergen.PEANUTS.value].source == DetectionSource.EXPLICIT.value
+        assert (
+            by_allergen[EUAllergen.PEANUTS.value].verification_status
+            == EvidenceVerificationStatus.UNVERIFIED_AUDIO.value
+        )
+        assert by_allergen[EUAllergen.SESAME.value].source == DetectionSource.EXPLICIT.value
+        assert (
+            by_allergen[EUAllergen.SESAME.value].verification_status
+            == EvidenceVerificationStatus.UNVERIFIED_AUDIO.value
+        )
+        assert by_allergen[EUAllergen.MILK.value].source == DetectionSource.EXPLICIT.value
+        assert (
+            by_allergen[EUAllergen.MILK.value].verification_status
+            == EvidenceVerificationStatus.VERIFIED_TEXT.value
+        )
+
+    @pytest.mark.parametrize(
+        ("raw_text", "allergen"),
+        [
+            ("Cuối ca dư 5 ly cà phê sữa đá", EUAllergen.FISH),
+            ("Chào shop, dư 3 tô cháo trắng", EUAllergen.SOYBEANS),
+            ("Còn 4 ly nước me đá", EUAllergen.SESAME),
+            ("Còn 3 phần óc heo chưng số lượng ít", EUAllergen.MOLLUSCS),
+        ],
+    )
+    async def test_homograph_words_do_not_falsely_verify_explicit_allergen(
+        self,
+        db_session: AsyncSession,
+        store_partner: dict[str, Any],
+        raw_text: str,
+        allergen: EUAllergen,
+    ) -> None:
+        """Vietnamese homographs (ca/cà, chào/cháo, me, óc/số) must NOT verify EXPLICIT."""
+        extracted = QuickPostExtractionResponse(
+            pickup_start="18:00:00",
+            pickup_end="20:00:00",
+            items=[
+                SurplusDishItem(
+                    dish_name="Món test",
+                    quantity=3,
+                    allergens=[
+                        NLPAllergenWarning(
+                            allergen=allergen,
+                            risk_level=AllergenRiskLevel.HIGH,
+                            source=DetectionSource.EXPLICIT,
+                            reason="LLM nhầm đồng âm",
+                            evidence_span=None,
+                        )
+                    ],
+                )
+            ],
+        )
+        service = QuickPostService(
+            db_session,
+            gemini_client=FakeGeminiClient(response=FakeResponse(parsed=extracted)),
+        )
+
+        result = await service.parse_dish_nlp(
+            owner_id=store_partner["user"].id,
+            raw_text=raw_text,
+        )
+
+        warning = result.items[0].allergens[0]
+        assert warning.source == DetectionSource.INFERRED.value
+        assert (
+            warning.verification_status == EvidenceVerificationStatus.DOWNGRADED_TO_INFERRED.value
+        )
+
+    @pytest.mark.parametrize(
+        ("raw_text", "allergen"),
+        [
+            ("Còn 4 phần bánh mì chả cá", EUAllergen.FISH),
+            ("Còn 3 phần cá kho tộ", EUAllergen.FISH),
+            ("Còn 5 phần đậu hũ chao", EUAllergen.SOYBEANS),
+            ("Còn 2 phần vịt nấu chao", EUAllergen.SOYBEANS),
+            ("Còn 4 phần bánh mè rang", EUAllergen.SESAME),
+            ("Còn 3 phần chè rắc hạt mè", EUAllergen.SESAME),
+            ("Còn 2 phần sò điệp nướng", EUAllergen.MOLLUSCS),
+            ("Còn 2 phần ốc hương rang muối", EUAllergen.MOLLUSCS),
+        ],
+    )
+    async def test_real_accented_vietnamese_allergen_keywords_still_verify(
+        self,
+        db_session: AsyncSession,
+        store_partner: dict[str, Any],
+        raw_text: str,
+        allergen: EUAllergen,
+    ) -> None:
+        """Genuine accented allergen words still verify as EXPLICIT/VERIFIED_TEXT."""
+        extracted = QuickPostExtractionResponse(
+            pickup_start="18:00:00",
+            pickup_end="20:00:00",
+            items=[
+                SurplusDishItem(
+                    dish_name="Món test",
+                    quantity=2,
+                    allergens=[
+                        NLPAllergenWarning(
+                            allergen=allergen,
+                            risk_level=AllergenRiskLevel.HIGH,
+                            source=DetectionSource.EXPLICIT,
+                            reason="Chủ quán nhắc trực tiếp",
+                            evidence_span=None,
+                        )
+                    ],
+                )
+            ],
+        )
+        service = QuickPostService(
+            db_session,
+            gemini_client=FakeGeminiClient(response=FakeResponse(parsed=extracted)),
+        )
+
+        result = await service.parse_dish_nlp(
+            owner_id=store_partner["user"].id,
+            raw_text=raw_text,
+        )
+
+        warning = result.items[0].allergens[0]
+        assert warning.source == DetectionSource.EXPLICIT.value
+        assert warning.verification_status == EvidenceVerificationStatus.VERIFIED_TEXT.value
 
 
 # ==============================================================================

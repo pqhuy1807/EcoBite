@@ -53,6 +53,17 @@ class MenuService:
             dietary_type=item.dietary_type,
         )
 
+    async def _ensure_store_kyc_approved(self, store_id: uuid.UUID) -> None:
+        """Verify that the owning store exists and has APPROVED KYC status."""
+        store = await store_repo.get_store_by_id(self.db, store_id)
+        if store is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Store not found")
+        if store.kyc_status != KycStatus.APPROVED:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Store KYC must be approved before managing its menu",
+            )
+
     async def update_menu_item(
         self,
         item_id: uuid.UUID,
@@ -65,6 +76,7 @@ class MenuService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Menu item not found",
             )
+        await self._ensure_store_kyc_approved(menu_item.store_id)
         return await menu_repo.update(self.db, menu_item, update_data)
 
     async def delete_menu_item(
@@ -78,4 +90,5 @@ class MenuService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Menu item not found",
             )
+        await self._ensure_store_kyc_approved(menu_item.store_id)
         return await menu_repo.soft_delete(self.db, menu_item)

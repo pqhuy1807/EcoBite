@@ -360,8 +360,11 @@ export default function MyOrdersPage() {
                         const canIssueQr =
                             canAct &&
                             (order.payment_method === 'COD' || order.payment_status === 'PAID');
+                        const canCancel = canAct && order.payment_status !== 'PAID';
+                        const isPaidProtected = canAct && order.payment_status === 'PAID';
                         const isCompleted = order.status === 'COMPLETED';
-                        const isReviewed = Boolean(reviewedOrderIds[order.id]);
+                        const isReviewed =
+                            Boolean(order.has_reviewed) || Boolean(reviewedOrderIds[order.id]);
 
                         return (
                             <Card key={order.id} className="p-5">
@@ -450,20 +453,30 @@ export default function MyOrdersPage() {
                                                         Xem mã QR
                                                     </Button>
                                                 )}
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    size="sm"
-                                                    className="border-red-200 text-red-600 hover:bg-red-50"
-                                                    onClick={() => cancelMutation.mutate(order.id)}
-                                                    isLoading={
-                                                        cancelMutation.isPending &&
-                                                        cancelMutation.variables === order.id
-                                                    }
-                                                >
-                                                    <XCircle className="h-4 w-4" />
-                                                    Hủy đơn
-                                                </Button>
+                                                {canCancel && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="border-red-200 text-red-600 hover:bg-red-50"
+                                                        onClick={() => cancelMutation.mutate(order.id)}
+                                                        isLoading={
+                                                            cancelMutation.isPending &&
+                                                            cancelMutation.variables === order.id
+                                                        }
+                                                    >
+                                                        <XCircle className="h-4 w-4" />
+                                                        Hủy đơn
+                                                    </Button>
+                                                )}
+                                                {isPaidProtected && (
+                                                    <span
+                                                        className="rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1 text-[11px] font-medium text-gray-500"
+                                                        title="Đơn hàng đã thanh toán thành công nên không thể hủy"
+                                                    >
+                                                        Đã thanh toán • Không thể hủy
+                                                    </span>
+                                                )}
                                             </>
                                         )}
 

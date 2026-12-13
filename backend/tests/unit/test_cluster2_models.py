@@ -6,7 +6,9 @@ from decimal import Decimal
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import selectinload
 
 from app.models.dish import Dish, DishStatus
 from app.models.menu_item import DietaryType, ItemCategory, MenuItem
@@ -111,15 +113,21 @@ async def test_menu_item_orm_persistence(db_session, sample_store: Store) -> Non
     )
     db_session.add(menu_item)
     await db_session.commit()
-    await db_session.refresh(menu_item)
+    loaded_item = (
+        await db_session.execute(
+            select(MenuItem)
+            .where(MenuItem.id == menu_item.id)
+            .options(selectinload(MenuItem.store))
+        )
+    ).scalar_one()
 
-    assert isinstance(menu_item.id, uuid.UUID)
-    assert menu_item.store.id == sample_store.id
-    assert menu_item.is_active is True
-    assert "Gluten" in menu_item.base_allergens
+    assert isinstance(loaded_item.id, uuid.UUID)
+    assert loaded_item.store.id == sample_store.id
+    assert loaded_item.is_active is True
+    assert "Gluten" in loaded_item.base_allergens
 
     # Test Pydantic Response Serialization
-    dto = MenuItemResponse.model_validate(menu_item)
+    dto = MenuItemResponse.model_validate(loaded_item)
     assert dto.id == menu_item.id
     assert dto.original_price == Decimal("35000.00")
 
@@ -161,16 +169,20 @@ async def test_dish_menu_grounding_inheritance(db_session, sample_store: Store) 
     )
     db_session.add(dish)
     await db_session.commit()
-    await db_session.refresh(dish)
+    loaded_dish = (
+        await db_session.execute(
+            select(Dish).where(Dish.id == dish.id).options(selectinload(Dish.menu_item))
+        )
+    ).scalar_one()
 
-    assert dish.menu_item is not None
-    assert dish.menu_item.id == menu_item.id
-    assert dish.original_price == Decimal("30000.00")
-    assert dish.rescue_price == Decimal("15000.00")
-    assert dish.status == DishStatus.ACTIVE
+    assert loaded_dish.menu_item is not None
+    assert loaded_dish.menu_item.id == menu_item.id
+    assert loaded_dish.original_price == Decimal("30000.00")
+    assert loaded_dish.rescue_price == Decimal("15000.00")
+    assert loaded_dish.status == DishStatus.ACTIVE
 
     # DTO Response Validation
-    dto = DishResponse.model_validate(dish)
+    dto = DishResponse.model_validate(loaded_dish)
     assert dto.menu_item_id == menu_item.id
     assert dto.allergens[0].source == "INFERRED"
 

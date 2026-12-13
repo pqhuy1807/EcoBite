@@ -38,6 +38,12 @@ from app.services.recommendation_service import (
 ALL_14_CANONICAL = [m.name for m in EUAllergen]
 
 
+@pytest.fixture(autouse=True)
+def _disable_unmocked_gemini(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Prevent accidental live Gemini network calls in integration tests."""
+    monkeypatch.setattr(recommendation_service_module, "_configured_gemini_adapter", lambda: None)
+
+
 @dataclass
 class AllergenSeed:
     consumer_id: str
@@ -721,6 +727,76 @@ async def test_sql_filter_covers_each_of_14_eu_allergens(
     )
     candidate_ids = {str(candidate.id) for candidate, _distance, _store in candidates}
     assert str(dish.id) not in candidate_ids
+
+
+@pytest.mark.asyncio
+async def test_personalized_zero_leakage_accented_vietnamese_and_2char_labels(
+    client: Any, db_session: AsyncSession
+) -> None:
+    """Vietnamese-only accented & 2-char labels in both tables have 0% leakage over HTTP."""
+    partner = await _create_user_with_store_and_headers(
+        db_session,
+        email=f"vn-partner-{uuid4().hex[:8]}@ecobite.vn",
+        role=UserRole.STORE_PARTNER,
+        kyc_status=KycStatus.APPROVED,
+    )
+    consumer = await _create_user_with_store_and_headers(
+        db_session,
+        email=f"vn-consumer-{uuid4().hex[:8]}@ecobite.vn",
+        role=UserRole.CONSUMER,
+    )
+    store = partner["store"]
+
+    coffee = await _create_dish(
+        db_session,
+        store,
+        name="Cà phê sữa đá",
+        category=ItemCategory.BEVERAGE,
+        allergens=[{"allergen": "Cà phê sữa", "risk_level": "LOW", "source": "EXPLICIT"}],
+    )
+    peanut_vn = await _create_dish(
+        db_session,
+        store,
+        name="Gỏi cuốn đậu phộng",
+        allergens=[{"allergen": "Đậu phộng", "risk_level": "HIGH", "source": "EXPLICIT"}],
+    )
+    fish_2char = await _create_dish(
+        db_session,
+        store,
+        name="Cá kho tộ",
+        allergens=[{"allergen": "Cá", "risk_level": "HIGH", "source": "EXPLICIT"}],
+    )
+    snail_menu = await _create_menu_item(
+        db_session,
+        store,
+        name="Ốc hương nướng",
+        original_price=Decimal("60000"),
+        base_allergens=["Ốc"],
+    )
+    snail_dish = await _create_dish(
+        db_session,
+        store,
+        name="Ốc hương nướng",
+        menu_item_id=str(snail_menu.id),
+    )
+
+    await _set_consumer_preferences(
+        db_session,
+        str(consumer["user"].id),
+        excluded_allergens=["PEANUTS", "FISH", "MOLLUSCS"],
+    )
+
+    response = await client.get(
+        "/api/v1/recommendations/personalized",
+        headers=consumer["headers"],
+        params={"lat": 10.77, "lng": 106.70, "radius_km": 3, "top_k": 10},
+    )
+    assert response.status_code == 200, response.text
+    returned_ids = {item["id"] for item in response.json()["items"]}
+    assert str(coffee.id) in returned_ids
+    assert str(peanut_vn.id) not in returned_ids
+    assert str(fish_2char.id) not in returned_ids
+    assert str(snail_dish.id) not in returned_ids
 
 
 @pytest.mark.asyncio

@@ -90,3 +90,39 @@ async def test_get_redis_is_lazy_singleton() -> None:
     """Client Redis phải được tạo lười và dùng chung (singleton)."""
     first = get_redis()
     assert get_redis() is first
+
+
+async def test_lock_waits_and_acquires_when_blocking_timeout_enabled() -> None:
+    """Khi bật blocking_timeout_seconds, worker 2 phải đợi đến khi worker 1 nhả khóa."""
+    import asyncio
+
+    fake = FakeRedis()
+    events: list[str] = []
+
+    async def worker_1() -> None:
+        async with distributed_lock(
+            "lock:dish:serial",
+            client=fake,
+            timeout_seconds=5,
+            blocking_timeout_seconds=1.0,
+            retry_interval_seconds=0.01,
+        ) as acquired:
+            assert acquired is True
+            events.append("w1_enter")
+            await asyncio.sleep(0.05)
+            events.append("w1_exit")
+
+    async def worker_2() -> None:
+        await asyncio.sleep(0.01)
+        async with distributed_lock(
+            "lock:dish:serial",
+            client=fake,
+            timeout_seconds=5,
+            blocking_timeout_seconds=1.0,
+            retry_interval_seconds=0.01,
+        ) as acquired:
+            assert acquired is True
+            events.append("w2_enter")
+
+    await asyncio.gather(worker_1(), worker_2())
+    assert events == ["w1_enter", "w1_exit", "w2_enter"]

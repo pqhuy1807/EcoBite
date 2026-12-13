@@ -3,6 +3,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useQueryClient } from '@tanstack/react-query';
 import { RescueDishItem } from './DishCard';
 import { extractApiErrorMessage } from '@/lib/api-client';
 import { orderService } from '@/services/order.service';
@@ -29,6 +30,7 @@ export function OrderModal({
     onClose,
     onOrderSuccess,
 }: OrderModalProps) {
+    const queryClient = useQueryClient();
     const [quantity, setQuantity] = useState(1);
     const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('COD');
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -61,6 +63,12 @@ export function OrderModal({
                 quantity,
                 payment_method: paymentMethod,
             });
+
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ['my-orders'] }),
+                queryClient.invalidateQueries({ queryKey: ['recommendations'] }),
+                queryClient.invalidateQueries({ queryKey: ['semantic-search'] }),
+            ]);
 
             onOrderSuccess?.(dish.id, quantity);
 
@@ -119,7 +127,7 @@ export function OrderModal({
 
     if (isOutOfStockError) {
         return (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 p-4">
                 <div className="w-full max-w-md rounded-2xl bg-white p-8 text-center shadow-2xl">
                     <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#FEE2E2] text-2xl text-[#DC2626]">
                         ❗
@@ -149,7 +157,7 @@ export function OrderModal({
             : '/orders';
 
         return (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 p-4">
                 <div className="w-full max-w-md rounded-2xl bg-white p-8 text-center shadow-2xl">
                     <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#E6F7F0] text-2xl text-[#10B981]">
                         🎉
@@ -202,7 +210,7 @@ export function OrderModal({
     }
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 p-4">
             <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                 <div className="flex items-center justify-between pb-4">
                     <h3 className="text-lg font-bold text-gray-900">

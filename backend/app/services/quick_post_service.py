@@ -17,6 +17,7 @@ import json
 import logging
 import re
 import time
+import unicodedata
 from datetime import datetime, timedelta, timezone, tzinfo
 from datetime import time as dt_time
 from pathlib import Path
@@ -243,7 +244,6 @@ _ALLERGEN_EVIDENCE_KEYWORDS: dict[str, tuple[str, ...]] = {
         "tau hu",
         "bun dau",
         "tuong",
-        "chao",
         "soy",
         "soybean",
     ),
@@ -259,22 +259,40 @@ _ALLERGEN_EVIDENCE_KEYWORDS: dict[str, tuple[str, ...]] = {
         "cheese",
         "dairy",
     ),
-    EUAllergen.FISH.value: ("nuoc mam", "ca", "cha ca", "mam nem", "fish"),
+    EUAllergen.FISH.value: ("nuoc mam", "cha ca", "mam nem", "fish"),
     EUAllergen.CRUSTACEANS.value: ("tom", "cua", "ghe", "mam tom", "ruoc", "shrimp", "crab"),
-    EUAllergen.MOLLUSCS.value: ("muc", "bach tuoc", "ngheu", "so", "oc", "hau", "squid", "clam"),
+    EUAllergen.MOLLUSCS.value: ("muc", "bach tuoc", "ngheu", "hau", "squid", "clam"),
     EUAllergen.GLUTEN.value: ("banh mi", "bot mi", "mi goi", "mi quang", "gluten", "wheat"),
     EUAllergen.TREE_NUTS.value: ("hat dieu", "hanh nhan", "oc cho", "hat de", "almond", "cashew"),
-    EUAllergen.SESAME.value: ("me", "vung", "dau me", "sesame"),
+    EUAllergen.SESAME.value: ("vung", "dau me", "hat me", "me rang", "sesame"),
     EUAllergen.CELERY.value: ("can tay", "celery"),
     EUAllergen.MUSTARD.value: ("mu tat", "mustard"),
     EUAllergen.SULPHITES.value: ("sulfit", "sulphite", "sulfite", "ruou vang"),
     EUAllergen.LUPIN.value: ("lupin",),
 }
 
+# Ambiguous Vietnamese words where tone/diacritics distinguish completely
+# different meanings ("cá" vs "ca"/"cà phê", "chao" vs "chào"/"cháo",
+# "mè" vs "me"/"mẹ", "sò" vs "số"/"so", "ốc" vs "óc").  These are matched on
+# Unicode word boundaries against diacritic-preserving lowercased text.
+_ALLERGEN_ACCENTED_EVIDENCE_KEYWORDS: dict[str, tuple[str, ...]] = {
+    EUAllergen.SOYBEANS.value: ("chao",),
+    EUAllergen.FISH.value: ("cá",),
+    EUAllergen.MOLLUSCS.value: ("sò", "ốc"),
+    EUAllergen.SESAME.value: ("mè",),
+}
+
 
 def _tokenize_folded(text: str) -> list[str]:
     """Fold Vietnamese text (including đ/Đ -> d) and split into alphanumeric tokens."""
     return _TOKEN_RE.findall(fold_vietnamese(text))
+
+
+def _exact_diacritic_word_matches(word: str, haystack: str) -> bool:
+    """Match ``word`` on Unicode word boundaries while preserving Vietnamese diacritics."""
+    nfc_word = unicodedata.normalize("NFC", word).lower()
+    nfc_haystack = unicodedata.normalize("NFC", haystack).lower()
+    return re.search(rf"(?<!\w){re.escape(nfc_word)}(?!\w)", nfc_haystack) is not None
 
 
 def _span_matches_text(span: str, haystack: str) -> bool:
@@ -298,10 +316,12 @@ def _span_matches_text(span: str, haystack: str) -> bool:
 
 def _find_allergen_keyword_in_text(allergen_value: str, haystack: str) -> str | None:
     """Search canonical word-boundary keywords for ``allergen_value`` inside ``haystack``."""
-    keywords = _ALLERGEN_EVIDENCE_KEYWORDS.get(allergen_value, ())
-    for kw in keywords:
+    for kw in _ALLERGEN_EVIDENCE_KEYWORDS.get(allergen_value, ()):
         if _span_matches_text(kw, haystack):
             return kw
+    for accented_kw in _ALLERGEN_ACCENTED_EVIDENCE_KEYWORDS.get(allergen_value, ()):
+        if _exact_diacritic_word_matches(accented_kw, haystack):
+            return accented_kw
     return None
 
 
@@ -649,46 +669,46 @@ class QuickPostService:
 
         if warning.source == DetectionSource.EXPLICIT.value:
             if raw_text:
-                if span is not None:
-                    if _span_matches_text(span, raw_text):
-                        return warning.model_copy(
-                            update={
-                                "evidence_span": span,
-                                "verification_status": EvidenceVerificationStatus.VERIFIED_TEXT,
-                            }
-                        )
+                if span is not None and _span_matches_text(span, raw_text):
                     return warning.model_copy(
                         update={
-                            "source": DetectionSource.INFERRED,
                             "evidence_span": span,
-                            "verification_status": (
-                                EvidenceVerificationStatus.DOWNGRADED_TO_INFERRED
-                            ),
-                            "reason": (
-                                f"{warning.reason} "
-                                "[Hạ bậc từ EXPLICIT: không khớp bằng chứng "
-                                "trực tiếp trong văn bản]"
-                            ),
-                        }
-                    )
-
-                # Legacy/v1 fallback: evidence_span omitted — check canonical lexicon in raw_text
-                matched_kw = _find_allergen_keyword_in_text(allergen_value, raw_text)
-                if matched_kw is not None:
-                    return warning.model_copy(
-                        update={
-                            "evidence_span": matched_kw,
                             "verification_status": EvidenceVerificationStatus.VERIFIED_TEXT,
                         }
                     )
+
+                if span is None:
+                    # Legacy/v1 fallback: evidence_span omitted — check canonical lexicon
+                    matched_kw = _find_allergen_keyword_in_text(allergen_value, raw_text)
+                    if matched_kw is not None:
+                        return warning.model_copy(
+                            update={
+                                "evidence_span": matched_kw,
+                                "verification_status": EvidenceVerificationStatus.VERIFIED_TEXT,
+                            }
+                        )
+
+                # Multimodal audio+text: evidence not found in the short text note may
+                # have been spoken in the audio clip — keep EXPLICIT as UNVERIFIED_AUDIO.
+                if has_audio:
+                    return warning.model_copy(
+                        update={
+                            "evidence_span": span,
+                            "verification_status": EvidenceVerificationStatus.UNVERIFIED_AUDIO,
+                        }
+                    )
+
+                reason_suffix = (
+                    "[Hạ bậc từ EXPLICIT: không khớp bằng chứng trực tiếp trong văn bản]"
+                    if span is not None
+                    else "[Hạ bậc từ EXPLICIT: không có bằng chứng trực tiếp trong văn bản]"
+                )
                 return warning.model_copy(
                     update={
                         "source": DetectionSource.INFERRED,
+                        "evidence_span": span,
                         "verification_status": EvidenceVerificationStatus.DOWNGRADED_TO_INFERRED,
-                        "reason": (
-                            f"{warning.reason} "
-                            "[Hạ bậc từ EXPLICIT: không có bằng chứng trực tiếp trong văn bản]"
-                        ),
+                        "reason": f"{warning.reason} {reason_suffix}",
                     }
                 )
 

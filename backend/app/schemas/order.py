@@ -61,6 +61,7 @@ class OrderResponse(OrderBase):
     pickup_deadline: datetime
     completed_at: datetime | None = None
     created_at: datetime
+    has_reviewed: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -3,10 +3,14 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { apiClient } from '@/lib/api-client';
+import { useQueryClient } from '@tanstack/react-query';
+import { extractApiErrorMessage } from '@/lib/api-client';
+import { authService } from '@/services/auth.service';
+import { storeService } from '@/services/store.service';
 
 export default function LoginPage() {
     const router = useRouter();
+    const queryClient = useQueryClient();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [error, setError] = useState<string | null>(null);
@@ -16,33 +20,47 @@ export default function LoginPage() {
         e.preventDefault();
         setError(null);
 
-        if (!email || !password) {
+        const trimmedEmail = email.trim();
+        if (!trimmedEmail || !password) {
             setError('Vui lòng nhập đầy đủ email và mật khẩu.');
             return;
         }
 
         setIsLoading(true);
         try {
-            const { data } = await apiClient.post('/auth/login', {
-                email,
+            const data = await authService.login({
+                email: trimmedEmail,
                 password,
             });
 
-            if (data?.access_token) {
-                localStorage.setItem('access_token', data.access_token);
-            }
-            if (data?.user) {
-                localStorage.setItem('user', JSON.stringify(data.user));
-            }
+            queryClient.clear();
 
-            const userRole = data?.user?.role || 'CONSUMER';
-            if (userRole === 'STORE_PARTNER') {
-                router.push('/onboard');
+            const userRole = String(data?.user?.role || 'CONSUMER').toUpperCase();
+            if (userRole === 'ADMIN') {
+                router.push('/admin');
+            } else if (userRole === 'STORE_PARTNER') {
+                try {
+                    await storeService.getMyStore();
+                    router.push('/store/menu');
+                } catch (storeErr: unknown) {
+                    const status = (storeErr as { response?: { status?: number } })
+                        ?.response?.status;
+                    if (status === 404) {
+                        router.push('/store/onboard');
+                    } else {
+                        router.push('/store/menu');
+                    }
+                }
             } else {
-                router.push('/radar');
+                router.push('/');
             }
-        } catch {
-            setError('Email hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại.');
+        } catch (err: unknown) {
+            setError(
+                extractApiErrorMessage(
+                    err,
+                    'Email hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại.'
+                )
+            );
         } finally {
             setIsLoading(false);
         }
@@ -73,9 +91,11 @@ export default function LoginPage() {
                         </p>
                     </div>
 
-                    {/* Khung báo lỗi xác thực (Alternative Flow từ Figma) */}
                     {error && (
-                        <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-300 bg-[#FEF2F2] p-3.5 text-xs text-red-600">
+                        <div
+                            role="alert"
+                            className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-300 bg-[#FEF2F2] p-3.5 text-xs text-red-600"
+                        >
                             <span className="mt-0.5 text-sm">⚠️</span>
                             <span>{error}</span>
                         </div>
@@ -83,37 +103,41 @@ export default function LoginPage() {
 
                     <form onSubmit={handleSubmit} className="space-y-4">
                         <div>
-                            <label className="mb-1.5 block text-sm font-medium text-gray-800">
+                            <label
+                                htmlFor="login-email"
+                                className="mb-1.5 block text-sm font-medium text-gray-800"
+                            >
                                 Email Address
                             </label>
                             <input
+                                id="login-email"
                                 type="email"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
-                                placeholder="Peter@example.com"
+                                placeholder="peter@example.com"
                                 className="w-full rounded-xl border border-transparent bg-[#F1F6F2] px-4 py-3 text-sm text-gray-900 placeholder-gray-400 outline-none transition focus:border-[#1E703D] focus:bg-white"
                             />
                         </div>
 
                         <div>
-                            <label className="mb-1.5 block text-sm font-medium text-gray-800">
+                            <label
+                                htmlFor="login-password"
+                                className="mb-1.5 block text-sm font-medium text-gray-800"
+                            >
                                 Password
                             </label>
                             <input
+                                id="login-password"
                                 type="password"
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
                                 placeholder="Enter your password"
-                                className={`w-full rounded-xl border px-4 py-3 text-sm text-gray-900 placeholder-gray-400 outline-none transition ${error
+                                className={`w-full rounded-xl border px-4 py-3 text-sm text-gray-900 placeholder-gray-400 outline-none transition ${
+                                    error
                                         ? 'border-red-500 bg-white focus:border-red-600'
                                         : 'border-transparent bg-[#F1F6F2] focus:border-[#1E703D] focus:bg-white'
-                                    }`}
+                                }`}
                             />
-                            {error && (
-                                <p className="mt-1.5 text-xs text-red-500">
-                                    Mật khẩu không khớp với tài khoản này
-                                </p>
-                            )}
                         </div>
 
                         <div className="flex justify-end">

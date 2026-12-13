@@ -23,7 +23,7 @@ export function Modal({
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
             <div
                 className={cn(
                     'relative w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl',

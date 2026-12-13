@@ -91,12 +91,12 @@ class GreenPointsLedger(Base):
     user: Mapped["User"] = relationship(
         "User",
         back_populates="green_points_records",
-        lazy="selectin",
+        lazy="raise",
     )
     order: Mapped["Order | None"] = relationship(
         "Order",
         back_populates="green_points_records",
-        lazy="selectin",
+        lazy="raise",
     )
 
 
@@ -161,7 +161,8 @@ class Voucher(Base):
         "UserVoucher",
         back_populates="voucher",
         cascade="all, delete-orphan",
-        lazy="selectin",
+        passive_deletes=True,
+        lazy="raise",
     )
 
 
@@ -207,10 +208,10 @@ class UserVoucher(Base):
     user: Mapped["User"] = relationship(
         "User",
         back_populates="user_vouchers",
-        lazy="selectin",
+        lazy="raise",
     )
     voucher: Mapped["Voucher"] = relationship(
         "Voucher",
         back_populates="claims",
-        lazy="selectin",
+        lazy="raise",
     )

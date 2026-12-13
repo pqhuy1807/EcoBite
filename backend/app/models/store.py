@@ -161,29 +161,33 @@ class Store(Base):
     owner: Mapped["User"] = relationship(
         "User",
         back_populates="stores",
-        lazy="selectin",
+        lazy="raise",
     )
     menu_items: Mapped[list["MenuItem"]] = relationship(
         "MenuItem",
         back_populates="store",
         cascade="all, delete-orphan",
-        lazy="selectin",
+        passive_deletes=True,
+        lazy="raise",
     )
     dishes: Mapped[list["Dish"]] = relationship(
         "Dish",
         back_populates="store",
         cascade="all, delete-orphan",
-        lazy="selectin",
+        passive_deletes=True,
+        lazy="raise",
     )
     orders: Mapped[list["Order"]] = relationship(
         "Order",
         back_populates="store",
         cascade="all, delete-orphan",
-        lazy="selectin",
+        passive_deletes=True,
+        lazy="raise",
     )
     reviews: Mapped[list["Review"]] = relationship(
         "Review",
         back_populates="store",
         cascade="all, delete-orphan",
-        lazy="selectin",
+        passive_deletes=True,
+        lazy="raise",
     )

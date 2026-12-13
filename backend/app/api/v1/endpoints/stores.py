@@ -14,10 +14,18 @@ from app.services.store_service import StoreService
 router = APIRouter()
 
 
-@router.post("/stores/onboard", status_code=status.HTTP_201_CREATED)
-@router.post("/onboard", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/stores/onboard",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(UserRole.STORE_PARTNER, UserRole.ADMIN))],
+)
+@router.post(
+    "/onboard",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(UserRole.STORE_PARTNER, UserRole.ADMIN))],
+)
 async def onboard_store(
-    store_in: StoreOnboardRequest | dict[str, Any],
+    store_in: StoreOnboardRequest,
     db: DBSession,
     current_user: Annotated[
         User,
@@ -25,9 +33,8 @@ async def onboard_store(
     ],
 ) -> dict[str, Any]:
     """Tiếp nhận đăng ký thông tin đối tác, tọa độ GPS và đường dẫn chứng nhận ATVSTP (KYC)."""
-    payload = store_in.model_dump() if hasattr(store_in, "model_dump") else store_in
     service = StoreService(db)
-    return await service.onboard_store(current_user.id, payload)
+    return await service.onboard_store(current_user.id, store_in.model_dump())
 
 
 @router.get("/stores/me")

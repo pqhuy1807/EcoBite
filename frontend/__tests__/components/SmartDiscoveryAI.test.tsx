@@ -35,7 +35,7 @@ const MOCK_RECOMMENDATIONS: PersonalizedRecommendationsResponse = {
             discount_percent: 70,
             is_urgent_deal: true,
             remaining_quantity: 4,
-            pickup_window: '19:30 - 21:00',
+            pickup_window: '00:00 - 23:59',
             distance_meters: 350,
             score: 0.94,
             ai_justification:

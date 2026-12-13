@@ -83,6 +83,8 @@ export function SemanticSearchBar({
                 <div className="relative flex-1">
                     <Sparkles className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-600" />
                     <input
+                        id="semantic-search-input"
+                        name="semantic_query"
                         type="text"
                         value={inputValue}
                         onChange={(e) => setInputValue(e.target.value)}

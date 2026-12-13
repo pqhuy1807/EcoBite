@@ -12,27 +12,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.allergens import EUAllergen
 
 # ==============================================================================
-# 1. 14 EU FIC REGULATION ALLERGENS (Song ngữ Anh - Việt)
+# 1. 14 EU FIC REGULATION ALLERGENS (Re-exported from app.core.allergens)
 # ==============================================================================
-class EUAllergen(StrEnum):
-    """14 nhóm chất dị ứng bắt buộc công khai theo Regulation (EU) No 1169/2011."""
-
-    PEANUTS = "Peanuts (Đậu phộng)"
-    SOYBEANS = "Soybeans (Đậu nành)"
-    EGGS = "Eggs (Trứng)"
-    MILK = "Milk/Dairy (Sữa)"
-    FISH = "Fish (Cá/Nước mắm)"
-    CRUSTACEANS = "Crustaceans (Tôm/Cua)"
-    MOLLUSCS = "Molluscs (Nhuyễn thể: Nghêu/Sò/Ốc)"
-    GLUTEN = "Cereals containing gluten (Bột mì/Bánh mì)"
-    TREE_NUTS = "Tree nuts (Hạt cây: Điều, Hạnh nhân...)"
-    SESAME = "Sesame (Mè/Vừng)"
-    CELERY = "Celery (Cần tây)"
-    MUSTARD = "Mustard (Mù tạt)"
-    SULPHITES = "Sulphites (Chất bảo quản Sulfit)"
-    LUPIN = "Lupin (Đậu Lupin)"
+# EUAllergen is defined in app.core.allergens to keep app.core dependency-free
+# from app.schemas and prevent circular imports.
 
 
 class DetectionSource(StrEnum):

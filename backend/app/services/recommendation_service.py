@@ -19,17 +19,26 @@ import asyncio
 import hashlib
 import json
 import logging
+import math
 import re
+import unicodedata
 import uuid
+from datetime import datetime, time
 from decimal import Decimal
 from typing import Any, Protocol, runtime_checkable
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from redis.exceptions import RedisError
 
-from app.core.allergens import fold_vietnamese, normalize_allergens
+from app.core.allergens import (
+    fold_vietnamese,
+    normalize_allergens,
+    normalize_allergens_preserve_unknown,
+)
 from app.core.config import settings
 from app.core.redis import get_redis
+from app.core.time import now_vietnam, to_vietnam_time
+from app.models.menu_item import ItemCategory
 from app.models.user import DietaryPreference, UserPreference
 from app.repositories import preference_repo, recommendation_repo
 from app.schemas.recommendation import SemanticSearchFilter
@@ -67,6 +76,44 @@ class _DishJustification(BaseModel):
 
 class _JustificationBatch(BaseModel):
     justifications: list[_DishJustification]
+
+
+class _GeminiSemanticSearchFilter(BaseModel):
+    """Gemini-compatible mirror of ``SemanticSearchFilter``.
+
+    Uses ``float | None`` for ``max_price`` because ``Decimal | None`` emits a
+    JSON Schema ``anyOf`` union (number/string/null) that ``google-genai==1.3.0``
+    rejects in ``t_schema``.
+    """
+
+    max_price: float | None = None
+    categories: list[ItemCategory] = Field(default_factory=list)
+    dietary: DietaryPreference | None = None
+    keywords: list[str] = Field(default_factory=list)
+    excluded_allergens: list[str] = Field(default_factory=list)
+
+
+def _to_semantic_search_filter(parsed: _GeminiSemanticSearchFilter) -> SemanticSearchFilter:
+    """Convert Gemini-compatible filter output back to domain ``SemanticSearchFilter``."""
+    max_price: Decimal | None = None
+    if parsed.max_price is not None:
+        if not math.isfinite(parsed.max_price):
+            raise ValueError("Non-finite max_price returned by Gemini")
+        max_price = (
+            Decimal(int(parsed.max_price))
+            if parsed.max_price.is_integer()
+            else Decimal(str(parsed.max_price))
+        )
+    return SemanticSearchFilter(
+        max_price=max_price,
+        categories=list(parsed.categories),
+        dietary=parsed.dietary,
+        keywords=list(parsed.keywords),
+        excluded_allergens=list(parsed.excluded_allergens),
+    )
+
+
+_GEMINI_CLIENT_UNSET: Any = object()
 
 
 class GoogleGenAIRecommendationAdapter:
@@ -118,15 +165,17 @@ class RecommendationService:
 
     def __init__(
         self,
-        db,
+        db: Any,
         *,
-        gemini_client: GeminiClient | None = None,
+        gemini_client: GeminiClient | None = _GEMINI_CLIENT_UNSET,
         redis_client: Any | None = None,
     ) -> None:
         self.db = db
-        if gemini_client is None:
-            gemini_client = _configured_gemini_adapter()
-        self.gemini_client = gemini_client
+        if gemini_client is _GEMINI_CLIENT_UNSET:
+            resolved_client: GeminiClient | None = _configured_gemini_adapter()
+        else:
+            resolved_client = gemini_client
+        self.gemini_client = resolved_client
         self.redis_client = redis_client
 
     # ------------------------------------------------------------------ #
@@ -141,37 +190,52 @@ class RecommendationService:
         lng: float,
         radius_km: float = 3.0,
         top_k: int = DEFAULT_TOP_K,
+        current_time_vn: datetime | time | None = None,
     ) -> dict[str, Any]:
         """Return Top-K personalized, allergen-safe dish recommendations.
 
         Pipeline:
           1. Load user preference (excluded allergens, taste, budget).
-          2. Layer 1: SQL candidate selection + allergen hard filter.
-          3. Layer 2: heuristic scoring and Top-K ranking.
+          2. Layer 1: SQL candidate selection + allergen/dietary hard filters.
+          3. Layer 2: budget check, heuristic scoring and Top-K ranking.
           4. Layer 3: Gemini justification (deterministic fallback).
         """
         # 1. User preference (allergen exclusions are canonical EUAllergen keys).
         pref: UserPreference | None = await preference_repo.get_by_user_id(
             self.db, uuid.UUID(user_id)
         )
-        excluded_allergens = list(pref.excluded_allergens or []) if pref else []
+        excluded_allergens = (
+            normalize_allergens_preserve_unknown(pref.excluded_allergens or []) if pref else []
+        )
         preferred_categories = list(pref.preferred_categories or []) if pref else []
         dietary_preference = pref.dietary_preference if pref else DietaryPreference.NONE
         max_budget = pref.max_budget if pref else None
 
-        # 2. Layer 1 — SQL candidates (allergen-safe already).
-        candidates = await recommendation_repo.list_candidate_dishes(
+        # 2. Layer 1 — SQL candidates (allergen-safe + dietary-safe already).
+        safe_candidates = await recommendation_repo.fetch_safe_candidates(
             self.db,
             lat=lat,
             lng=lng,
             radius_km=radius_km,
+            current_time_vn=current_time_vn,
             excluded_allergens=excluded_allergens,
+            dietary_preference=dietary_preference,
             limit=max(top_k * 5, 20),
         )
 
-        # 3. Layer 2 — deterministic multi-factor scoring.
+        # 3. Layer 2 — budget enforcement & deterministic multi-factor scoring.
         scored = []
-        for dish, dist_m, store in candidates:
+        for candidate in safe_candidates:
+            dish = candidate.dish
+            dist_m = candidate.distance_meters
+            store = candidate.store
+            current_price, _ = self._current_price(dish, current_time=current_time_vn)
+            if (
+                max_budget is not None
+                and current_price is not None
+                and Decimal(str(current_price)) > max_budget
+            ):
+                continue
             score, breakdown = self._score_dish(
                 dish=dish,
                 dist_m=dist_m,
@@ -179,6 +243,7 @@ class RecommendationService:
                 preferred_categories=preferred_categories,
                 dietary_preference=dietary_preference,
                 max_budget=max_budget,
+                current_time=current_time_vn,
             )
             scored.append((score, dish, store, dist_m, breakdown))
 
@@ -186,7 +251,7 @@ class RecommendationService:
         top = scored[:top_k]
 
         # 4. Layer 3 — Gemini justification with deterministic fallback.
-        top_dishes = [(d, store, _) for _, d, store, _, _ in top]
+        top_dishes = [(d, store, score) for score, d, store, _, _ in top]
         justification_map = await self._generate_justifications(
             user_pref=pref,
             candidates=top_dishes,
@@ -201,7 +266,7 @@ class RecommendationService:
                     "store_name": store.name,
                     "name": dish.name,
                     "category": dish.category,
-                    "current_price": self._current_price(dish)[0],
+                    "current_price": self._current_price(dish, current_time=current_time_vn)[0],
                     "original_price": dish.original_price,
                     "is_rule_discount_active": breakdown.get("rush_active", False),
                     "distance_meters": round(dist_m, 1),
@@ -228,6 +293,7 @@ class RecommendationService:
         lat: float,
         lng: float,
         radius_km: float = 3.0,
+        current_time_vn: datetime | time | None = None,
     ) -> dict[str, Any]:
         """Parse a Vietnamese query and return ranked candidates after SQL safety filtering."""
         filters, is_fallback = await self._extract_semantic_filters(query)
@@ -243,7 +309,7 @@ class RecommendationService:
         )
         filters.excluded_allergens = query_exclusions
         user_exclusions = (
-            normalize_allergens(preference.excluded_allergens or [], strict=False)
+            normalize_allergens_preserve_unknown(preference.excluded_allergens or [])
             if preference
             else []
         )
@@ -269,6 +335,7 @@ class RecommendationService:
             lat=lat,
             lng=lng,
             radius_km=radius_km,
+            current_time_vn=current_time_vn,
             excluded_allergens=excluded_allergens,
             dietary_preference=dietary_preference,
             categories=filters.categories or None,
@@ -286,7 +353,7 @@ class RecommendationService:
         scored: list[tuple[float, Any, Any, float, dict[str, float]]] = []
         for candidate in safe_candidates:
             dish = candidate.dish
-            current_price = self._current_price(dish)[0]
+            current_price = self._current_price(dish, current_time=current_time_vn)[0]
             if (
                 max_budget is not None
                 and current_price is not None
@@ -314,6 +381,7 @@ class RecommendationService:
                     preference.dietary_preference if preference else DietaryPreference.NONE
                 ),
                 max_budget=preference.max_budget if preference else None,
+                current_time=current_time_vn,
             )
             scored.append((score, dish, candidate.store, candidate.distance_meters, breakdown))
 
@@ -327,7 +395,7 @@ class RecommendationService:
                     "store_name": store.name,
                     "name": dish.name,
                     "category": dish.category,
-                    "current_price": self._current_price(dish)[0],
+                    "current_price": self._current_price(dish, current_time=current_time_vn)[0],
                     "original_price": dish.original_price,
                     "is_rule_discount_active": breakdown.get("rush_active", False),
                     "distance_meters": round(distance_meters, 1),
@@ -363,20 +431,26 @@ class RecommendationService:
                     contents=prompt,
                     config={
                         "response_mime_type": "application/json",
-                        "response_schema": SemanticSearchFilter,
+                        "response_schema": _GeminiSemanticSearchFilter,
                     },
                 ),
                 timeout=settings.GEMINI_RECOMMENDATION_TIMEOUT_SECONDS,
             )
             parsed = getattr(response, "parsed", None)
             if parsed is None:
-                parsed = SemanticSearchFilter.model_validate_json(
+                gemini_parsed = _GeminiSemanticSearchFilter.model_validate_json(
                     getattr(response, "text", "") or ""
                 )
-            elif not isinstance(parsed, SemanticSearchFilter):
-                parsed = SemanticSearchFilter.model_validate(parsed)
-            parsed.excluded_allergens = normalize_allergens(parsed.excluded_allergens, strict=False)
-            return parsed, False
+                result = _to_semantic_search_filter(gemini_parsed)
+            elif isinstance(parsed, SemanticSearchFilter):
+                result = parsed.model_copy(deep=True)
+            elif isinstance(parsed, _GeminiSemanticSearchFilter):
+                result = _to_semantic_search_filter(parsed)
+            else:
+                gemini_parsed = _GeminiSemanticSearchFilter.model_validate(parsed)
+                result = _to_semantic_search_filter(gemini_parsed)
+            result.excluded_allergens = normalize_allergens(result.excluded_allergens, strict=False)
+            return result, False
         except Exception as exc:
             logger.warning(
                 "Semantic search intent extraction failed (%s); using regex fallback",
@@ -397,10 +471,11 @@ class RecommendationService:
         preferred_categories: list[str],
         dietary_preference: DietaryPreference,
         max_budget: object | None,
+        current_time: datetime | time | None = None,
     ) -> tuple[float, dict[str, float]]:
         """Return (total_score, component_breakdown) for a single dish."""
         # Current active price + whether rush discount is active.
-        current_price, rush_active = self._current_price(dish)
+        current_price, rush_active = self._current_price(dish, current_time=current_time)
 
         # --- S_proximity: closer = higher (clamped [0, 1]) ---
         radius_m = radius_km * 1000.0
@@ -432,7 +507,7 @@ class RecommendationService:
         return total, breakdown
 
     @staticmethod
-    def _dietary_match(dish_dietary, user_dietary: DietaryPreference) -> float:
+    def _dietary_match(dish_dietary: Any, user_dietary: DietaryPreference) -> float:
         """1.0 when the dish satisfies the user's dietary preference."""
         if user_dietary == DietaryPreference.NONE:
             return 1.0
@@ -451,16 +526,25 @@ class RecommendationService:
         return 1.0
 
     @classmethod
-    def _current_price(cls, dish: Any) -> tuple[object, bool]:
+    def _current_price(
+        cls,
+        dish: Any,
+        *,
+        current_time: datetime | time | None = None,
+    ) -> tuple[Any, bool]:
         """Return the currently active price and whether rush pricing applies."""
         try:
             from app.services.dish_service import DishService
 
+            effective_time: datetime | time = (
+                to_vietnam_time(current_time) if current_time is not None else now_vietnam()
+            )
             current_price, _, rush_active = DishService.calculate_time_shifted_discount(
                 original_price=dish.original_price,
                 pickup_start_time=dish.pickup_start_time,
                 pickup_end_time=dish.pickup_end_time,
                 override_discounted_price=dish.override_discounted_price,
+                current_time=effective_time,
                 rule_discount_start_time=dish.rule_discount_start_time,
             )
             return current_price, rush_active
@@ -507,6 +591,7 @@ class RecommendationService:
                     config={
                         "response_mime_type": "application/json",
                         "response_schema": _JustificationBatch,
+                        "temperature": 0.2,
                     },
                 ),
                 timeout=settings.GEMINI_RECOMMENDATION_TIMEOUT_SECONDS,
@@ -609,10 +694,11 @@ class RecommendationService:
     ) -> str:
         excluded = ", ".join(user_pref.excluded_allergens) if user_pref else "không có"
         lines = [
-            "Bạn là trợ lý ẩm thực của EcoBite (giảm lãng thực thực).",
-            f"Khiév dị ứng của người dùng: {excluded}.",
+            "Bạn là trợ lý ẩm thực của EcoBite (nền tảng giải cứu thực phẩm giảm lãng phí).",
+            f"Nhóm dị ứng cần loại trừ của người dùng: {excluded}.",
             "Dưới đây là Top 3 món đã được lọc sạch dị ứng và tính điểm gợi ý.",
-            "Hãy viết lý do ngắn gọn (20-30 từ tiếng Việt) tại sao nên chọn từng món,",
+            "Hãy viết lý do ngắn gọn (20-30 từ tiếng Việt chuẩn chính tả UTF-8, tự nhiên, "
+            "không sai dấu) tại sao nên chọn từng món,",
             "không nhắc đến dị ứng đã loại trừ. Trả về CHỈ JSON theo schema:",
             "{justifications: [{dish_id, justification}]}.",
         ]
@@ -627,32 +713,177 @@ class RecommendationService:
     def _fallback_justification(dish: Any) -> str:
         """Deterministic template used when Gemini is unavailable."""
         return (
-            f"{dish.name} ({dish.category.value}) là lựa chọn ăn cứu vặt hoàn hảo, "
+            f"{dish.name} ({dish.category.value}) là lựa chọn giải cứu món ăn hoàn hảo, "
             f"giá đã giảm sâu và còn {dish.remaining_quantity} suất — hãy nhanh tay đặt món!"
         )
+
+
+_FALLBACK_STOP_WORDS = frozenset(
+    {
+        "an",
+        "canh",
+        "chay",
+        "cho",
+        "da",
+        "day",
+        "do",
+        "dong",
+        "duoi",
+        "gan",
+        "gia",
+        "hay",
+        "hoac",
+        "khong",
+        "khoang",
+        "mon",
+        "ngan",
+        "nghin",
+        "nhe",
+        "qua",
+        "quan",
+        "re",
+        "tam",
+        "thuan",
+        "tim",
+        "toi",
+        "tranh",
+        "uong",
+        "va",
+        "vegan",
+        "vegetarian",
+    }
+)
+
+_HOMOGRAPH_VALID_ACCENTED_FORMS: dict[str, frozenset[str]] = {
+    "ca": frozenset({"ca", "cá"}),
+    "cua": frozenset({"cua"}),  # excludes "của"
+    "so": frozenset({"so", "sò"}),  # excludes "số", "sở", "sợ"
+    "oc": frozenset({"oc", "ốc"}),  # excludes "óc"
+    "me": frozenset({"me", "mè"}),  # excludes "mẹ", "mê"
+}
+
+
+def _has_phrase(normalized_text: str, phrase: str) -> bool:
+    """Match ``phrase`` on word boundaries inside diacritic-folded text."""
+    return re.search(rf"\b{re.escape(phrase)}\b", normalized_text) is not None
+
+
+def _is_non_allergen_homograph(raw_word: str, folded_word: str) -> bool:
+    """Return True when accented diacritics prove a single token is NOT the allergen."""
+    allowed = _HOMOGRAPH_VALID_ACCENTED_FORMS.get(folded_word)
+    if allowed is None:
+        return False
+    return raw_word not in allowed
+
+
+def _extract_query_exclusions_with_spans(query: str) -> tuple[list[str], list[tuple[int, int]]]:
+    """Recognize explicitly negated allergens using longest non-overlapping matching.
+
+    Returns ``(canonical_exclusions, raw_spans_in_nfc_lower)`` so fallback
+    keyword extraction can exclude negated allergen phrases.
+    """
+    nfc_lower = unicodedata.normalize("NFC", query).lower()
+    exclusions: list[str] = []
+    matched_spans: list[tuple[int, int]] = []
+
+    for clause_match in re.finditer(r"[^,;]+", nfc_lower):
+        clause_offset = clause_match.start()
+        clause_text = clause_match.group(0)
+        tokens: list[tuple[str, str, int, int]] = [
+            (
+                tok.group(0),
+                fold_vietnamese(tok.group(0)),
+                clause_offset + tok.start(),
+                clause_offset + tok.end(),
+            )
+            for tok in re.finditer(r"[^\W_]+", clause_text)
+        ]
+
+        i = 0
+        while i < len(tokens):
+            _, folded_tok, neg_start, _ = tokens[i]
+            if folded_tok not in {"khong", "tranh"}:
+                i += 1
+                continue
+
+            # Collect up to 6 tokens after negation, stopping at budget/location boundaries.
+            window: list[tuple[str, str, int, int]] = []
+            j = i + 1
+            while j < len(tokens) and len(window) < 6:
+                cur_folded = tokens[j][1]
+                next_folded = tokens[j + 1][1] if j + 1 < len(tokens) else ""
+                if cur_folded in {"khong", "tranh", "duoi", "tam", "khoang"}:
+                    break
+                if (cur_folded, next_folded) in {("toi", "da"), ("gan", "day")}:
+                    break
+                window.append(tokens[j])
+                j += 1
+
+            # Longest non-overlapping greedy match against canonical allergen synonyms.
+            idx = 0
+            while idx < len(window):
+                matched_len = 0
+                matched_canons: list[str] = []
+                max_len = min(4, len(window) - idx)
+                for length in range(max_len, 0, -1):
+                    sub = window[idx : idx + length]
+                    if length == 1 and _is_non_allergen_homograph(sub[0][0], sub[0][1]):
+                        continue
+                    phrase = " ".join(tok[1] for tok in sub)
+                    canons = normalize_allergens([phrase], strict=False)
+                    if canons:
+                        matched_len = length
+                        matched_canons = canons
+                        break
+                if matched_len > 0:
+                    exclusions.extend(matched_canons)
+                    span_start = neg_start if idx == 0 else window[idx][2]
+                    span_end = window[idx + matched_len - 1][3]
+                    matched_spans.append((span_start, span_end))
+                    idx += matched_len
+                else:
+                    idx += 1
+
+            i = j
+
+    return list(dict.fromkeys(exclusions)), matched_spans
+
+
+def _strip_spans(text: str, spans: list[tuple[int, int]]) -> str:
+    """Replace character ranges with spaces so remaining tokens stay separated."""
+    if not spans:
+        return text
+    chars = list(text)
+    for start, end in spans:
+        for pos in range(max(0, start), min(len(chars), end)):
+            chars[pos] = " "
+    return "".join(chars)
 
 
 def _fallback_semantic_filters(query: str) -> SemanticSearchFilter:
     """Extract deterministic budget, category, dietary, keyword, and allergen filters."""
     normalized = fold_vietnamese(query)
-    categories = []
+    categories: list[ItemCategory] = []
 
-    if "banh mi" in normalized or re.search(r"\bbanh\b", normalized):
-        categories.append("BAKERY")
-    elif any(term in normalized for term in ("tra sua", "ca phe", "sinh to", "do uong")):
-        categories.append("BEVERAGE")
+    if _has_phrase(normalized, "banh mi") or _has_phrase(normalized, "banh"):
+        categories.append(ItemCategory.BAKERY)
+    if any(_has_phrase(normalized, term) for term in ("tra sua", "ca phe", "sinh to", "do uong")):
+        categories.append(ItemCategory.BEVERAGE)
     if any(
-        term in normalized for term in ("mon nuoc", "pho", "bun", "hu tieu", "mi quang", "mien")
+        _has_phrase(normalized, term)
+        for term in ("mon nuoc", "pho", "bun", "hu tieu", "mi quang", "mien")
     ):
-        categories.append("NOODLES")
-    if re.search(r"\bcom\b", normalized):
-        categories.append("RICE")
+        categories.append(ItemCategory.NOODLES)
+    if _has_phrase(normalized, "com"):
+        categories.append(ItemCategory.RICE)
 
     dietary = None
-    if "vegan" in normalized or "thuan chay" in normalized:
+    if any(_has_phrase(normalized, term) for term in ("vegan", "thuan chay", "chay nghiem ngat")):
         dietary = DietaryPreference.VEGAN
-    elif "vegetarian" in normalized or re.search(r"\bchay\b", normalized):
+    elif _has_phrase(normalized, "vegetarian") or _has_phrase(normalized, "chay"):
         dietary = DietaryPreference.VEGETARIAN
+
+    excluded_allergens, excluded_spans = _extract_query_exclusions_with_spans(query)
 
     keywords: list[str] = []
     keyword_groups = (
@@ -662,32 +893,18 @@ def _fallback_semantic_filters(query: str) -> SemanticSearchFilter:
         (("tra sua", "ca phe", "sinh to"), ["tra sua", "ca phe", "sinh to"]),
     )
     for triggers, terms in keyword_groups:
-        if any(term in normalized for term in triggers):
+        if any(_has_phrase(normalized, term) for term in triggers):
             keywords.extend(terms)
+
     if not keywords and not categories:
-        stop_words = {
-            "an",
-            "day",
-            "gan",
-            "hay",
-            "khong",
-            "mon",
-            "tim",
-            "toi",
-            "duoi",
-            "re",
-            "nhe",
-            "cho",
-            "da",
-            "nghin",
-            "ngan",
-            "canh",
-            "dong",
-        }
+        nfc_lower = unicodedata.normalize("NFC", query).lower()
+        keyword_source = fold_vietnamese(_strip_spans(nfc_lower, excluded_spans))
         keywords = [
             word
-            for word in re.findall(r"[a-z0-9]+", normalized)
-            if word not in stop_words and not word.isdigit()
+            for word in re.findall(r"[a-z0-9]+", keyword_source)
+            if word not in _FALLBACK_STOP_WORDS
+            and not word.isdigit()
+            and not re.fullmatch(r"\d+(?:k|d|vnd)", word)
         ][:5]
 
     return SemanticSearchFilter(
@@ -695,7 +912,7 @@ def _fallback_semantic_filters(query: str) -> SemanticSearchFilter:
         categories=list(dict.fromkeys(categories)),
         dietary=dietary,
         keywords=list(dict.fromkeys(keywords)),
-        excluded_allergens=_extract_query_exclusions(normalized),
+        excluded_allergens=excluded_allergens,
     )
 
 
@@ -728,16 +945,5 @@ def _extract_budget(query: str) -> Decimal | None:
 
 def _extract_query_exclusions(query: str) -> list[str]:
     """Recognize explicitly negated allergen names without asking Gemini to decide safety."""
-    normalized = fold_vietnamese(query)
-    exclusions: list[str] = []
-    for match in re.finditer(r"\b(?:khong|tranh)\s+([^,;]+)", normalized):
-        segment = re.split(
-            r"\b(?:duoi|toi da|khong qua|tam|khoang|gan day)\b",
-            match.group(1),
-            maxsplit=1,
-        )[0]
-        words = segment.split()[:6]
-        for start in range(len(words)):
-            for end in range(start + 1, min(len(words), start + 4) + 1):
-                exclusions.extend(normalize_allergens([" ".join(words[start:end])], strict=False))
-    return list(dict.fromkeys(exclusions))
+    exclusions, _ = _extract_query_exclusions_with_spans(query)
+    return exclusions

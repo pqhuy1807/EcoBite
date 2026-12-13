@@ -15,10 +15,13 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.redis import distributed_lock
+from app.core.time import to_vietnam_datetime
 from app.models.dish import Dish, DishStatus
 from app.models.gamification import PointActionType
 from app.models.order import Order, OrderStatus, PaymentMethod, PaymentStatus
+from app.models.store import KycStatus
 from app.models.user import User, UserRole
 from app.repositories import dish_repo, store_repo
 from app.repositories.gamification_repo import GamificationRepository
@@ -110,6 +113,13 @@ class OrderService:
                 detail="Dish not found",
             )
 
+        store = await store_repo.get_store_by_id(self.db, dish.store_id)
+        if store is None or store.kyc_status != KycStatus.APPROVED:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cửa hàng chưa được phê duyệt KYC nên không thể nhận đơn",
+            )
+
         self._validate_dish_sellable(dish, current_time)
 
         # 2. Calculate rule-based discounted price.
@@ -129,7 +139,10 @@ class OrderService:
         pickup_end_time = dish.pickup_end_time
 
         # 3. Keep the distributed lock until stock and order are committed.
-        async with distributed_lock(DISH_LOCK_KEY_TEMPLATE.format(dish_id=dish_id)):
+        async with distributed_lock(
+            DISH_LOCK_KEY_TEMPLATE.format(dish_id=dish_id),
+            blocking_timeout_seconds=2.0,
+        ):
             for attempt in range(1, ORDER_CODE_MAX_ATTEMPTS + 1):
                 updated_dish: Dish | None = None
                 try:
@@ -229,6 +242,12 @@ class OrderService:
                 detail="Bạn không có quyền hủy đơn hàng này",
             )
 
+        if order.payment_status == PaymentStatus.PAID:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Đơn hàng đã thanh toán không thể hủy",
+            )
+
         # Capture values before transaction changes.
         dish_id = order.dish_id
         order_quantity = order.quantity
@@ -246,7 +265,10 @@ class OrderService:
                 )
 
         # 3. Serialize stock restoration with order creation.
-        async with distributed_lock(DISH_LOCK_KEY_TEMPLATE.format(dish_id=dish_id)):
+        async with distributed_lock(
+            DISH_LOCK_KEY_TEMPLATE.format(dish_id=dish_id),
+            blocking_timeout_seconds=2.0,
+        ):
             cancelled: Order | None = None
             try:
                 # Change order status without committing.
@@ -257,6 +279,12 @@ class OrderService:
                 )
 
                 if cancelled is None:
+                    latest = await self.orders.get_by_id(order_id)
+                    if latest is not None and latest.payment_status == PaymentStatus.PAID:
+                        raise HTTPException(
+                            status_code=status.HTTP_409_CONFLICT,
+                            detail="Đơn hàng đã thanh toán không thể hủy",
+                        )
                     raise HTTPException(
                         status_code=status.HTTP_409_CONFLICT,
                         detail=f"Đơn hàng ở trạng thái {order_status_value} không thể hủy",
@@ -352,7 +380,12 @@ class OrderService:
 
         detail = OrderDetailResponse.model_validate(order)
 
-        if not self._is_valid_qr_token_for_order(order, current_time):
+        can_view_qr = (
+            current_user.role == UserRole.CONSUMER
+            and order.consumer_id == current_user.id
+            and self._is_valid_qr_token_for_order(order, current_time)
+        )
+        if not can_view_qr:
             detail.qr_token = None
 
         return detail
@@ -394,57 +427,98 @@ class OrderService:
                 detail="Đã quá hạn chót lấy món, mã QR không còn hiệu lực",
             )
 
-        qr_service = QRService(self.db)
-        existing_token = await self.qr_tokens.get_by_order_id(order.id)
-        if existing_token is not None:
-            if existing_token.is_used:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="Mã QR đã được sử dụng trước đó!",
-                )
-            expires_at_utc = _ensure_utc(existing_token.expires_at)
-            if expires_at_utc < current_time:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="Mã QR đã hết hạn sử dụng",
-                )
-            expires_at_raw = expires_at_utc.isoformat().replace("+00:00", "Z")
-            qr_payload = qr_service.build_qr_payload_string(
-                order_id=order.id,
-                user_id=order.consumer_id,
-                nonce=existing_token.nonce,
-                expires_at_raw=expires_at_raw,
-                signature=existing_token.token_hash,
-            )
-            return QRPayloadResponse(
-                order_id=order.id,
-                order_code=order.order_code,
-                qr_payload=qr_payload,
-                nonce=existing_token.nonce,
-                expires_at=expires_at_utc,
-                is_used=existing_token.is_used,
-            )
+        qr_ttl = timedelta(minutes=settings.QR_TOKEN_VALIDITY_MINUTES)
+        qr_expires_at = min(pickup_deadline_utc, current_time + qr_ttl)
+        order_id_val = order.id
+        order_code_val = order.order_code
+        consumer_id_val = order.consumer_id
 
-        qr_payload = await qr_service.generate_order_qr_token(
-            order_id=order.id,
-            user_id=order.consumer_id,
-            pickup_deadline=pickup_deadline_utc,
-            commit=True,
-        )
-        created_token = await self.qr_tokens.get_by_order_id(order.id)
-        if created_token is None:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Không thể khởi tạo mã QR cho đơn hàng",
+        qr_service = QRService(self.db)
+        async with distributed_lock(
+            f"lock:order:qr:{order_id_val}",
+            blocking_timeout_seconds=2.0,
+        ):
+            existing_token = await self.qr_tokens.get_by_order_id(order_id_val)
+            if existing_token is not None:
+                if existing_token.is_used:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="Mã QR đã được sử dụng trước đó!",
+                    )
+                expires_at_utc = _ensure_utc(existing_token.expires_at)
+                if expires_at_utc < current_time:
+                    rotated_payload = await qr_service.rotate_expired_qr_token(
+                        existing_token=existing_token,
+                        user_id=consumer_id_val,
+                        expires_at=qr_expires_at,
+                        commit=True,
+                    )
+                    return QRPayloadResponse(
+                        order_id=order_id_val,
+                        order_code=order_code_val,
+                        qr_payload=rotated_payload,
+                        nonce=existing_token.nonce,
+                        expires_at=_ensure_utc(existing_token.expires_at),
+                        is_used=existing_token.is_used,
+                    )
+                qr_payload = qr_service.rebuild_signed_payload(
+                    order_id_val,
+                    consumer_id_val,
+                    existing_token,
+                )
+                return QRPayloadResponse(
+                    order_id=order_id_val,
+                    order_code=order_code_val,
+                    qr_payload=qr_payload,
+                    nonce=existing_token.nonce,
+                    expires_at=expires_at_utc,
+                    is_used=existing_token.is_used,
+                )
+
+            try:
+                qr_payload = await qr_service.generate_order_qr_token(
+                    order_id=order_id_val,
+                    user_id=consumer_id_val,
+                    pickup_deadline=qr_expires_at,
+                    commit=True,
+                )
+            except HTTPException as exc:
+                if exc.status_code != status.HTTP_409_CONFLICT:
+                    raise
+                concurrent_token = await self.qr_tokens.get_by_order_id(order_id_val)
+                if concurrent_token is None or concurrent_token.is_used:
+                    raise
+                concurrent_expires_at = _ensure_utc(concurrent_token.expires_at)
+                if concurrent_expires_at < current_time:
+                    raise
+                rebuilt_payload = qr_service.rebuild_signed_payload(
+                    order_id_val,
+                    consumer_id_val,
+                    concurrent_token,
+                )
+                return QRPayloadResponse(
+                    order_id=order_id_val,
+                    order_code=order_code_val,
+                    qr_payload=rebuilt_payload,
+                    nonce=concurrent_token.nonce,
+                    expires_at=concurrent_expires_at,
+                    is_used=concurrent_token.is_used,
+                )
+
+            created_token = await self.qr_tokens.get_by_order_id(order_id_val)
+            if created_token is None:
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Không thể khởi tạo mã QR cho đơn hàng",
+                )
+            return QRPayloadResponse(
+                order_id=order_id_val,
+                order_code=order_code_val,
+                qr_payload=qr_payload,
+                nonce=created_token.nonce,
+                expires_at=_ensure_utc(created_token.expires_at),
+                is_used=created_token.is_used,
             )
-        return QRPayloadResponse(
-            order_id=order.id,
-            order_code=order.order_code,
-            qr_payload=qr_payload,
-            nonce=created_token.nonce,
-            expires_at=_ensure_utc(created_token.expires_at),
-            is_used=created_token.is_used,
-        )
 
     async def verify_and_complete_order(
         self,
@@ -514,6 +588,7 @@ class OrderService:
         async with distributed_lock(
             f"lock:order:redeem:{order_id}",
             timeout_seconds=5,
+            blocking_timeout_seconds=2.0,
         ):
             try:
                 marked_token = await self.qr_tokens.mark_token_as_used(
@@ -545,27 +620,31 @@ class OrderService:
                 if completed_order.payment_method == PaymentMethod.COD:
                     completed_order.payment_status = PaymentStatus.PAID
 
-                # 8. Award green points to consumer & record in GreenPointsLedger
-                consumer = await self.gamification_repo.get_user_by_id(completed_order.consumer_id)
-                if consumer is not None:
-                    consumer.green_points_balance += completed_order.green_points_earned
+                # 8. Atomically award green points to consumer & record in GreenPointsLedger
+                new_balance = await self.gamification_repo.atomic_add_points(
+                    completed_order.consumer_id,
+                    completed_order.green_points_earned,
+                    commit=False,
+                )
+                if new_balance is not None:
                     await self.gamification_repo.create_ledger_entry(
-                        user_id=consumer.id,
+                        user_id=completed_order.consumer_id,
                         order_id=completed_order.id,
                         points_change=completed_order.green_points_earned,
-                        balance_after=consumer.green_points_balance,
+                        balance_after=new_balance,
                         action_type=PointActionType.ORDER_RESCUE,
                         co2_saved_kg=completed_order.co2_saved_kg,
                         note=f"Giải cứu đơn hàng {completed_order.order_code}",
                         commit=False,
                     )
 
-                # 9. Accumulate store's total CO2 saved
-                store = await store_repo.get_store_by_id(self.db, completed_order.store_id)
-                if store is not None:
-                    store.total_co2_saved_kg = (
-                        store.total_co2_saved_kg or Decimal("0.0")
-                    ) + completed_order.co2_saved_kg
+                # 9. Atomically accumulate store's total CO2 saved
+                await store_repo.atomic_add_co2(
+                    self.db,
+                    completed_order.store_id,
+                    completed_order.co2_saved_kg,
+                    commit=False,
+                )
 
                 await self.db.commit()
                 await self.db.refresh(completed_order)
@@ -629,6 +708,12 @@ class OrderService:
         if order.status not in CANCELLABLE_STATUSES:
             return False
 
+        if (
+            order.payment_method == PaymentMethod.VNPAY
+            and order.payment_status != PaymentStatus.PAID
+        ):
+            return False
+
         return _ensure_utc(qr_token.expires_at) >= current_time
 
     @staticmethod
@@ -636,13 +721,21 @@ class OrderService:
         dish: Dish,
         now: datetime,
     ) -> None:
-        """Reject dishes that are inactive or outside their pickup window."""
+        """Reject dishes that are inactive, from a prior VN day, or outside pickup window."""
 
         if dish.status != DishStatus.ACTIVE:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Món ăn hiện không còn mở bán",
             )
+
+        if dish.created_at is not None:
+            dish_created_vn_date = to_vietnam_datetime(dish.created_at).date()
+            if dish_created_vn_date < now.date():
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Món ăn từ ngày trước đã hết hạn",
+                )
 
         if not (dish.pickup_start_time <= now.time() <= dish.pickup_end_time):
             raise HTTPException(

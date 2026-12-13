@@ -496,6 +496,176 @@ async def test_sql_emits_not_exists_and_json_each(db_session) -> None:
     assert "menu_items.base_allergens" in allergen_sql
 
 
+# --------------------------------------------------------------------------- #
+# C2 + C3-SQL: PostgreSQL compilation & accented/2-char Vietnamese coverage
+# --------------------------------------------------------------------------- #
+
+
+def test_postgresql_compiled_sql_has_valid_lateral_and_geography_srid() -> None:
+    """PostgreSQL SQL must use valid LATERAL table-valued functions and SRID 4326."""
+    from sqlalchemy.dialects import postgresql
+
+    from app.core.allergens import expand_sql_exact_terms, expand_sql_exclusion_terms
+    from app.repositories.recommendation_repo import (
+        _build_allergen_not_exists_clauses,
+        _build_postgresql_candidates_stmt,
+    )
+
+    tokens = expand_sql_exclusion_terms(["PEANUTS", "FISH", "MOLLUSCS"])
+    exact_tokens = expand_sql_exact_terms(["PEANUTS", "FISH", "MOLLUSCS"])
+    clauses = _build_allergen_not_exists_clauses("postgresql", tokens, exact_tokens)
+    stmt = _build_postgresql_candidates_stmt(
+        lat=LAT,
+        lng=LNG,
+        radius_km=3.0,
+        conditions=clauses,
+        limit=20,
+    )
+    compiled_sql = str(stmt.compile(dialect=postgresql.dialect()))
+
+    # Clause 1: LATERAL jsonb_array_elements with aliased .value column
+    assert "LATERAL jsonb_array_elements(dishes.allergens) AS " in compiled_sql
+    assert "jsonb_extract_path_text(" in compiled_sql
+    assert ".value," in compiled_sql
+
+    # Clause 2: menu_items MUST precede LATERAL jsonb_array_elements_text
+    assert (
+        "FROM menu_items JOIN LATERAL jsonb_array_elements_text(menu_items.base_allergens) AS "
+        in compiled_sql
+    )
+    assert compiled_sql.index("FROM menu_items") < compiled_sql.index(
+        "jsonb_array_elements_text(menu_items.base_allergens)"
+    )
+
+    # Exact-match IN (...) for 2-char labels like Cá/Sò/Ốc
+    assert "trim(" in compiled_sql
+    assert " IN (" in compiled_sql
+
+    # PostGIS geography cast MUST specify SRID 4326 (never -1)
+    assert "geography(GEOMETRY,4326)" in compiled_sql
+    assert "geography(GEOMETRY,-1)" not in compiled_sql
+
+
+_VIETNAMESE_ALLERGEN_CASES = [
+    ("Đậu phộng", "PEANUTS"),
+    ("Lạc", "PEANUTS"),
+    ("Đậu nành", "SOYBEANS"),
+    ("Trứng", "EGGS"),
+    ("Sữa", "MILK"),
+    ("Cá", "FISH"),
+    ("Nước mắm", "FISH"),
+    ("Tôm", "CRUSTACEANS"),
+    ("Hải sản", "FISH"),
+    ("Hải sản", "CRUSTACEANS"),
+    ("Hải sản", "MOLLUSCS"),
+    ("Ốc", "MOLLUSCS"),
+    ("Sò", "MOLLUSCS"),
+    ("Nghêu", "MOLLUSCS"),
+    ("Bánh mì", "GLUTEN"),
+    ("Bột mì", "GLUTEN"),
+    ("Mè", "SESAME"),
+    ("Vừng", "SESAME"),
+    ("Cần tây", "CELERY"),
+    ("Mù tạt", "MUSTARD"),
+    ("Hạt điều", "TREE_NUTS"),
+    ("Hạnh nhân", "TREE_NUTS"),
+    # 2-char unaccented labels
+    ("Ca", "FISH"),
+    ("Oc", "MOLLUSCS"),
+    ("So", "MOLLUSCS"),
+    ("Me", "SESAME"),
+]
+
+
+@pytest.mark.parametrize(
+    ("raw_label", "excluded_key"),
+    _VIETNAMESE_ALLERGEN_CASES,
+    ids=[f"{lbl}-{key}" for lbl, key in _VIETNAMESE_ALLERGEN_CASES],
+)
+@pytest.mark.asyncio
+async def test_excludes_vietnamese_accented_and_2char_in_both_sources(
+    db_session,
+    raw_label: str,
+    excluded_key: str,
+) -> None:
+    """Zero leakage for Vietnamese-only & 2-char labels in BOTH dishes and menu_items."""
+    user = await _seed_user(db_session)
+    store = await _seed_store(db_session, user)
+
+    safe_dish = await _seed_dish(db_session, store, name="Com trang an toan", allergens=[])
+    dish_source_unsafe = await _seed_dish(
+        db_session,
+        store,
+        name=f"Dish allergen {raw_label}",
+        allergens=[{"allergen": raw_label, "risk_level": "HIGH", "source": "EXPLICIT"}],
+    )
+    base_menu_item = await _seed_menu_item(db_session, store, base_allergens=[raw_label])
+    menu_source_unsafe = await _seed_dish(
+        db_session,
+        store,
+        name=f"Base allergen {raw_label}",
+        allergens=[],
+        menu_item=base_menu_item,
+    )
+    await db_session.commit()
+
+    results = await fetch_safe_candidates(
+        db_session,
+        lat=LAT,
+        lng=LNG,
+        radius_km=3.0,
+        excluded_allergens=[excluded_key],
+    )
+    returned_ids = {r.dish.id for r in results}
+    assert safe_dish.id in returned_ids
+    assert dish_source_unsafe.id not in returned_ids
+    assert menu_source_unsafe.id not in returned_ids
+
+
+@pytest.mark.asyncio
+async def test_fish_exclusion_does_not_false_positive_on_ca_phe_sua(db_session) -> None:
+    """Excluding FISH blocks 'Cá'/'Nước mắm' without excluding 'Cà phê sữa'."""
+    user = await _seed_user(db_session)
+    store = await _seed_store(db_session, user)
+
+    coffee_menu = await _seed_menu_item(
+        db_session, store, base_allergens=["Cà phê sữa"], category=ItemCategory.BEVERAGE
+    )
+    coffee_dish = await _seed_dish(
+        db_session,
+        store,
+        name="Cà phê sữa đá",
+        category=ItemCategory.BEVERAGE,
+        allergens=[{"allergen": "Cà phê sữa", "risk_level": "LOW", "source": "EXPLICIT"}],
+        menu_item=coffee_menu,
+    )
+    fish_dish = await _seed_dish(
+        db_session,
+        store,
+        name="Cá kho tộ",
+        allergens=[{"allergen": "Cá", "risk_level": "HIGH", "source": "EXPLICIT"}],
+    )
+    fish_sauce_dish = await _seed_dish(
+        db_session,
+        store,
+        name="Cơm tấm nước mắm",
+        allergens=[{"allergen": "Nước mắm", "risk_level": "HIGH", "source": "INFERRED"}],
+    )
+    await db_session.commit()
+
+    results = await fetch_safe_candidates(
+        db_session,
+        lat=LAT,
+        lng=LNG,
+        radius_km=3.0,
+        excluded_allergens=["FISH"],
+    )
+    returned_ids = {r.dish.id for r in results}
+    assert coffee_dish.id in returned_ids
+    assert fish_dish.id not in returned_ids
+    assert fish_sauce_dish.id not in returned_ids
+
+
 __all__ = [
     "fetch_safe_candidates",
 ]

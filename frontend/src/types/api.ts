@@ -5,7 +5,7 @@ export type FoodCategory =
     | 'NOODLES'
     | 'BAKERY'
     | 'VEGETARIAN'
-    | 'DRINKS'
+    | 'BEVERAGE'
     | 'OTHER';
 export type DietaryType = 'VEGAN' | 'VEGETARIAN' | 'NON_VEGAN';
 export type DishStatus = 'ACTIVE' | 'SOLD_OUT' | 'EXPIRED' | 'HIDDEN';
@@ -31,8 +31,7 @@ export interface RegisterRequest {
     email: string;
     password: string;
     full_name: string;
-    phone: string;
-    role: UserRole;
+    phone?: string;
 }
 
 export interface LoginRequest {
@@ -50,12 +49,13 @@ export interface LoginResponse {
 
 export interface StoreOnboardRequest {
     name: string;
-    description: string;
+    description?: string;
     address: string;
     latitude: number;
     longitude: number;
-    phone: string;
-    kyc_license_url: string;
+    phone?: string;
+    avatar_url?: string;
+    kyc_license_url?: string;
 }
 
 export interface StoreOnboardResponse {
@@ -74,10 +74,12 @@ export interface StoreDetailResponse {
     latitude?: number | null;
     longitude?: number | null;
     phone?: string | null;
+    avatar_url?: string | null;
     kyc_status: KycStatus;
     kyc_license_url?: string | null;
     kyc_reject_reason?: string | null;
     rating_avg?: number;
+    rating_count?: number;
     total_co2_saved_kg?: number;
     created_at?: string;
 }
@@ -272,6 +274,7 @@ export interface OrderResponse {
     pickup_deadline: string;
     completed_at?: string | null;
     created_at: string;
+    has_reviewed?: boolean;
 }
 
 export interface VNPayCreateUrlResponse {

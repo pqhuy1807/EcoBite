@@ -214,11 +214,42 @@ async def test_production_with_custom_secret_succeeds(monkeypatch) -> None:
     """
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("SECRET_KEY", "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v2w3x4y5z6")
+    monkeypatch.setenv("QR_SIGNATURE_SECRET", "")
 
-    # Production should accept custom, secure SECRET_KEY
-    settings = Settings()
+    # Production should accept custom, secure SECRET_KEY (blank QR secret falls back to SECRET_KEY)
+    settings = Settings(_env_file=None)
 
     assert settings.APP_ENV == "production"
     assert settings.SECRET_KEY == "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v2w3x4y5z6"
     assert "CHANGE_ME" not in settings.SECRET_KEY
-    # Test passes - legitimate production deployments work correctly
+    assert settings.qr_signing_key == settings.SECRET_KEY
+
+
+def test_production_rejects_empty_short_or_default_qr_secrets(monkeypatch) -> None:
+    """Production must reject empty/short SECRET_KEY and insecure QR_SIGNATURE_SECRET."""
+    monkeypatch.setenv("APP_ENV", "production")
+
+    for bad_secret in ("", "   ", "too_short_secret_123"):
+        monkeypatch.setenv("SECRET_KEY", bad_secret)
+        with pytest.raises(ValueError, match="SECRET_KEY must be changed in production"):
+            Settings(_env_file=None)
+
+    monkeypatch.setenv("SECRET_KEY", "a" * 40)
+    for bad_qr in ("CHANGE_ME_INSECURE_DEV_QR_SECRET", "short_qr_key"):
+        monkeypatch.setenv("QR_SIGNATURE_SECRET", bad_qr)
+        with pytest.raises(ValueError, match="QR_SIGNATURE_SECRET must be changed in production"):
+            Settings(_env_file=None)
+
+
+def test_env_var_comma_cors_and_blank_gemini_defaults(monkeypatch) -> None:
+    """OS env comma-separated CORS_ORIGINS and blank Gemini flags must not crash startup."""
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("CORS_ORIGINS", "http://localhost:3000, https://ecobite.vn")
+    monkeypatch.setenv("GEMINI_USE_DEMO_KEY", "")
+    monkeypatch.setenv("GEMINI_MODEL", "")
+
+    cfg = Settings(_env_file=None)
+
+    assert cfg.CORS_ORIGINS == ["http://localhost:3000", "https://ecobite.vn"]
+    assert cfg.GEMINI_USE_DEMO_KEY is False
+    assert cfg.GEMINI_MODEL == "gemini-2.5-flash"

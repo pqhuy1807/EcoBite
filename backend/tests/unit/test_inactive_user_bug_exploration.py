@@ -20,7 +20,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import create_access_token
+from app.core.security import create_access_token, hash_password
 from app.models.user import User, UserRole
 
 
@@ -199,6 +199,32 @@ async def test_inactive_user_with_different_roles(
         response.status_code == 403
     ), f"Inactive admin should be blocked, got {response.status_code}"
     assert response.json()["detail"] == "Inactive user"
+
+
+@pytest.mark.asyncio
+async def test_inactive_user_blocked_at_login_endpoint(
+    client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    """[H5] Inactive user with valid password receives 403 at POST /auth/login (no JWT issued)."""
+    password = "ValidPassword123!"
+    user = User(
+        email="inactive_login@ecobite.vn",
+        hashed_password=hash_password(password),
+        full_name="Inactive Login User",
+        role=UserRole.CONSUMER,
+        is_active=False,
+    )
+    db_session.add(user)
+    await db_session.commit()
+
+    resp = await client.post(
+        "/api/v1/auth/login",
+        json={"email": user.email, "password": password},
+    )
+    assert resp.status_code == 403
+    assert resp.json()["detail"] == "Inactive user"
+    assert "access_token" not in resp.json()
 
 
 # Counterexamples documented from test runs:

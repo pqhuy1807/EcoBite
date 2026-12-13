@@ -6,7 +6,9 @@ atomic update (e.g. `dish_repo.atomic_decrement_quantity`), which remains
 the ultimate correctness backstop against over-selling.
 """
 
+import asyncio
 import logging
+import random
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -71,22 +73,30 @@ async def distributed_lock(
     *,
     client: redis_asyncio.Redis | None = None,
     timeout_seconds: int | None = None,
+    blocking_timeout_seconds: float = 0.0,
+    retry_interval_seconds: float = 0.025,
 ) -> AsyncIterator[bool]:
     """Hold a single-instance Redis distributed lock for the enclosed block.
 
-    Acquisition runs `SET key <random-token> NX EX <ttl>`; release executes the
-    compare-and-delete Lua script so only the current owner can remove the key.
-    The TTL guarantees eventual release even if the holder crashes.
+    Acquisition runs `SET key <random-token> NX EX <ttl>`; when
+    ``blocking_timeout_seconds > 0``, acquisition retries with small jittered
+    sleeps until the lock is acquired or the deadline elapses. Release executes
+    the compare-and-delete Lua script so only the current owner can remove the
+    key. The TTL guarantees eventual release even if the holder crashes.
 
     Args:
         key: Lock name, e.g. `lock:dish:{dish_id}`.
         client: Optional injected client (tests); defaults to the shared one.
         timeout_seconds: TTL of the lock; defaults to `REDIS_LOCK_TIMEOUT_SECONDS`.
+        blocking_timeout_seconds: Max seconds to wait for lock contention
+            (default ``0.0`` = single non-blocking attempt).
+        retry_interval_seconds: Base sleep interval between retry attempts.
 
     Yields:
-        True when the lock is held. False when another worker holds the key or
-        Redis is unreachable — callers must then rely on the database-level
-        atomic update as the correctness backstop (degraded, not broken).
+        True when the lock is held. False when another worker holds the key
+        past ``blocking_timeout_seconds`` or Redis is unreachable — callers
+        must then rely on the database-level atomic update as the correctness
+        backstop (degraded, not broken).
     """
     global _redis_unavailable_until
     if client is None and is_redis_degraded():
@@ -100,10 +110,19 @@ async def distributed_lock(
     owner_token = uuid.uuid4().hex
 
     acquired = False
+    deadline = time.monotonic() + max(0.0, blocking_timeout_seconds)
     try:
-        acquired = bool(await redis_client.set(key, owner_token, nx=True, ex=lock_ttl))
-        if client is None:
-            _redis_unavailable_until = 0.0
+        while True:
+            acquired = bool(await redis_client.set(key, owner_token, nx=True, ex=lock_ttl))
+            if client is None:
+                _redis_unavailable_until = 0.0
+            if acquired:
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            jitter = random.uniform(0.5, 1.5) * retry_interval_seconds
+            await asyncio.sleep(min(remaining, jitter))
     except RedisError as exc:
         # Degraded mode: keep serving with the DB atomic update as the backstop
         # and avoid stalling subsequent requests on repeated TCP connect timeouts.

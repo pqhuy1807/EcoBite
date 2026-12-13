@@ -10,8 +10,27 @@ from typing import Any, Literal
 
 from pydantic import Field, field_validator, model_validator
 from pydantic.fields import FieldInfo
-from pydantic_settings import BaseSettings, DotEnvSettingsSource, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    DotEnvSettingsSource,
+    EnvSettingsSource,
+    SettingsConfigDict,
+)
 from pydantic_settings.sources import PydanticBaseSettingsSource
+
+MIN_PRODUCTION_SECRET_LENGTH = 32
+
+
+class _LenientEnvSettingsSource(EnvSettingsSource):
+    """Allow comma-separated strings (e.g. ``CORS_ORIGINS``) in OS env vars."""
+
+    def decode_complex_value(self, field_name: str, field: FieldInfo, value: Any) -> Any:
+        try:
+            return super().decode_complex_value(field_name, field, value)
+        except json.JSONDecodeError:
+            if field_name == "CORS_ORIGINS" and isinstance(value, str):
+                return value
+            raise
 
 
 class _LenientDotEnvSettingsSource(DotEnvSettingsSource):
@@ -94,6 +113,30 @@ class Settings(BaseSettings):
     # empty/None falls back to model default).
     GEMINI_QUICK_POST_THINKING_BUDGET: int | None = Field(default=0, ge=0)
 
+    @field_validator("QR_SIGNATURE_SECRET", mode="before")
+    @classmethod
+    def parse_optional_qr_secret(cls, value: object) -> object:
+        """Treat blank env value as None so it falls back to SECRET_KEY."""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("GEMINI_MODEL", mode="before")
+    @classmethod
+    def parse_optional_gemini_model(cls, value: object) -> object:
+        """Keep default Gemini model when env var is blank."""
+        if isinstance(value, str) and not value.strip():
+            return "gemini-2.5-flash"
+        return value
+
+    @field_validator("GEMINI_USE_DEMO_KEY", mode="before")
+    @classmethod
+    def parse_optional_use_demo_key(cls, value: object) -> object:
+        """Treat blank env value as False instead of crashing startup."""
+        if isinstance(value, str) and not value.strip():
+            return False
+        return value
+
     @field_validator("GEMINI_QUICK_POST_THINKING_BUDGET", mode="before")
     @classmethod
     def parse_optional_thinking_budget(cls, value: object) -> object:
@@ -111,6 +154,16 @@ class Settings(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
+        lenient_env: PydanticBaseSettingsSource = (
+            _LenientEnvSettingsSource(
+                settings_cls,
+                case_sensitive=env_settings.case_sensitive,
+                env_prefix=env_settings.env_prefix,
+                env_nested_delimiter=env_settings.env_nested_delimiter,
+            )
+            if isinstance(env_settings, EnvSettingsSource)
+            else env_settings
+        )
         lenient_dotenv: PydanticBaseSettingsSource = (
             _LenientDotEnvSettingsSource(
                 settings_cls,
@@ -121,7 +174,7 @@ class Settings(BaseSettings):
             if isinstance(dotenv_settings, DotEnvSettingsSource)
             else dotenv_settings
         )
-        return (init_settings, env_settings, lenient_dotenv, file_secret_settings)
+        return (init_settings, lenient_env, lenient_dotenv, file_secret_settings)
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
@@ -129,6 +182,12 @@ class Settings(BaseSettings):
         """Accept either a JSON array string or 'http://a,http://b' comma-separated string."""
         if isinstance(value, str):
             stripped = value.strip()
+            if not stripped:
+                return [
+                    "http://localhost:3000",
+                    "http://localhost:8000",
+                    "http://127.0.0.1:8000",
+                ]
             if stripped.startswith("["):
                 return json.loads(stripped)
             return [origin.strip() for origin in stripped.split(",") if origin.strip()]
@@ -136,12 +195,27 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_security(self) -> "Settings":
-        """Enforce secure SECRET_KEY in production environments."""
-        if self.APP_ENV == "production" and "CHANGE_ME" in self.SECRET_KEY:
-            raise ValueError(
-                "SECRET_KEY must be changed in production. "
-                "Generate a secure key with: openssl rand -hex 32"
-            )
+        """Enforce secure SECRET_KEY and QR_SIGNATURE_SECRET in production environments."""
+        if self.APP_ENV == "production":
+            secret = self.SECRET_KEY.strip()
+            if not secret or len(secret) < MIN_PRODUCTION_SECRET_LENGTH or "CHANGE_ME" in secret:
+                raise ValueError(
+                    "SECRET_KEY must be changed in production and be at least "
+                    f"{MIN_PRODUCTION_SECRET_LENGTH} characters. "
+                    "Generate a secure key with: openssl rand -hex 32"
+                )
+            if self.QR_SIGNATURE_SECRET is not None:
+                qr_secret = self.QR_SIGNATURE_SECRET.strip()
+                if (
+                    not qr_secret
+                    or len(qr_secret) < MIN_PRODUCTION_SECRET_LENGTH
+                    or "CHANGE_ME" in qr_secret
+                ):
+                    raise ValueError(
+                        "QR_SIGNATURE_SECRET must be changed in production and be at least "
+                        f"{MIN_PRODUCTION_SECRET_LENGTH} characters. "
+                        "Generate a secure key with: openssl rand -hex 32"
+                    )
         return self
 
     @property
