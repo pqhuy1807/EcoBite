@@ -34,7 +34,7 @@ import type {
 
 const PARTNER_ROLES = ['STORE_PARTNER', 'ADMIN'];
 
-export default function StoreSurplusDishesPage() {
+function StoreSurplusDishesContent() {
     const [store, setStore] = useState<StoreDetailResponse | null>(null);
     const [storeNotFound, setStoreNotFound] = useState(false);
     const [menuItems, setMenuItems] = useState<MenuItemResponse[]>([]);
@@ -73,8 +73,8 @@ export default function StoreSurplusDishesPage() {
                 ]);
                 setMenuItems(items);
                 setActiveDishes(dishes);
-                if (items.length > 0 && !selectedMenuItemId) {
-                    setSelectedMenuItemId(items[0].id);
+                if (items.length > 0) {
+                    setSelectedMenuItemId((prev) => prev || items[0].id);
                 }
             }
         } catch (err: unknown) {
@@ -90,7 +90,7 @@ export default function StoreSurplusDishesPage() {
         } finally {
             setLoading(false);
         }
-    }, [selectedMenuItemId]);
+    }, []);
 
     useEffect(() => {
         void loadData();
@@ -132,6 +132,16 @@ export default function StoreSurplusDishesPage() {
 
         setPublishing(true);
         try {
+            const inheritedAllergens =
+                selectedMenuItem?.base_allergens?.length
+                    ? selectedMenuItem.base_allergens.map((allergen) => ({
+                          allergen,
+                          risk_level: 'HIGH',
+                          source: 'EXPLICIT' as const,
+                          reason: 'Kế thừa từ thực đơn gốc của cửa hàng',
+                      }))
+                    : undefined;
+
             const created = await dishService.createSurplusDish({
                 menu_item_id: selectedMenuItemId,
                 total_quantity: qty,
@@ -139,6 +149,7 @@ export default function StoreSurplusDishesPage() {
                 pickup_end_time: pickupEndTime,
                 rule_discount_start_time: ruleDiscountStartTime || null,
                 override_discounted_price: overridePrice ? Number(overridePrice) : null,
+                ...(inheritedAllergens ? { allergens: inheritedAllergens } : {}),
                 dietary_notes: dietaryNotesText
                     .split(',')
                     .map((s) => s.trim())
@@ -227,8 +238,7 @@ export default function StoreSurplusDishesPage() {
     };
 
     return (
-        <AuthGuard allowedRoles={PARTNER_ROLES}>
-            <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
                 <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
                     <div>
                         <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
@@ -367,10 +377,14 @@ export default function StoreSurplusDishesPage() {
 
                                     <form onSubmit={handlePublishSubmit} className="space-y-4">
                                     <div>
-                                        <label className="mb-1 block text-xs font-semibold text-gray-700">
+                                        <label
+                                            htmlFor="manual-menu-select"
+                                            className="mb-1 block text-xs font-semibold text-gray-700"
+                                        >
                                             Chọn món từ thực đơn gốc *
                                         </label>
                                         <select
+                                            id="manual-menu-select"
                                             value={selectedMenuItemId}
                                             onChange={(e) => setSelectedMenuItemId(e.target.value)}
                                             className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
@@ -382,20 +396,32 @@ export default function StoreSurplusDishesPage() {
                                             ))}
                                         </select>
                                         {selectedMenuItem && (
-                                            <p className="mt-1.5 text-xs text-emerald-700">
-                                                Giá gốc: {formatVND(selectedMenuItem.original_price)} • Giá giải cứu dự kiến (-50%):{' '}
-                                                <strong>
-                                                    {formatVND(Number(selectedMenuItem.original_price) * 0.5)}
-                                                </strong>
-                                            </p>
+                                            <div className="mt-1.5 space-y-1">
+                                                <p className="text-xs text-emerald-700">
+                                                    Giá gốc: {formatVND(selectedMenuItem.original_price)} • Giá giải cứu dự kiến (-50%):{' '}
+                                                    <strong>
+                                                        {formatVND(Number(selectedMenuItem.original_price) * 0.5)}
+                                                    </strong>
+                                                </p>
+                                                {selectedMenuItem.base_allergens?.length > 0 && (
+                                                    <p className="text-xs text-amber-700">
+                                                        Dị ứng kế thừa từ thực đơn gốc:{' '}
+                                                        {selectedMenuItem.base_allergens.join(', ')}
+                                                    </p>
+                                                )}
+                                            </div>
                                         )}
                                     </div>
 
                                     <div>
-                                        <label className="mb-1 block text-xs font-semibold text-gray-700">
+                                        <label
+                                            htmlFor="manual-total-quantity"
+                                            className="mb-1 block text-xs font-semibold text-gray-700"
+                                        >
                                             Số lượng suất mở bán *
                                         </label>
                                         <input
+                                            id="manual-total-quantity"
                                             type="number"
                                             required
                                             min={1}
@@ -560,6 +586,7 @@ export default function StoreSurplusDishesPage() {
                                                         </span>
                                                         <button
                                                             type="button"
+                                                            aria-label={`Giảm số lượng tồn kho cho ${dish.name}`}
                                                             disabled={
                                                                 isUpdating ||
                                                                 dish.remaining_quantity <= 0
@@ -581,6 +608,7 @@ export default function StoreSurplusDishesPage() {
 
                                                         <button
                                                             type="button"
+                                                            aria-label={`Tăng số lượng tồn kho cho ${dish.name}`}
                                                             disabled={
                                                                 isUpdating ||
                                                                 dish.remaining_quantity >=
@@ -616,6 +644,13 @@ export default function StoreSurplusDishesPage() {
                     />
                 )}
             </div>
+    );
+}
+
+export default function StoreSurplusDishesPage() {
+    return (
+        <AuthGuard allowedRoles={PARTNER_ROLES}>
+            <StoreSurplusDishesContent />
         </AuthGuard>
     );
 }

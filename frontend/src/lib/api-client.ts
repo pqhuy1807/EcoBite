@@ -25,6 +25,24 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
     return config;
 });
 
+let refreshPromise: Promise<string> | null = null;
+
+function clearAuthSession(): void {
+    if (typeof window === 'undefined') return;
+    const hadAuth =
+        localStorage.getItem('access_token') !== null ||
+        localStorage.getItem('refresh_token') !== null ||
+        localStorage.getItem('user') !== null;
+
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
+    localStorage.removeItem('user');
+
+    if (hadAuth) {
+        window.dispatchEvent(new Event('ecobite-auth-change'));
+    }
+}
+
 apiClient.interceptors.response.use(
     (response) => response,
     async (error: AxiosError) => {
@@ -41,33 +59,48 @@ apiClient.interceptors.response.use(
             typeof window !== 'undefined'
         ) {
             const refreshToken = localStorage.getItem('refresh_token');
-            if (refreshToken) {
-                originalRequest._retry = true;
-                try {
-                    const { data } = await axios.post<{
-                        access_token: string;
-                        refresh_token?: string;
-                        user?: unknown;
-                    }>(`${API_BASE_URL}/auth/refresh`, {
-                        refresh_token: refreshToken,
-                    });
-                    localStorage.setItem('access_token', data.access_token);
-                    if (data.refresh_token) {
-                        localStorage.setItem('refresh_token', data.refresh_token);
-                    }
-                    if (data.user) {
-                        localStorage.setItem('user', JSON.stringify(data.user));
-                    }
-                    if (originalRequest.headers) {
-                        originalRequest.headers.Authorization = `Bearer ${data.access_token}`;
-                    }
-                    return apiClient(originalRequest);
-                } catch {
-                    localStorage.removeItem('access_token');
-                    localStorage.removeItem('refresh_token');
-                    localStorage.removeItem('user');
-                    window.dispatchEvent(new Event('ecobite-auth-change'));
+            if (!refreshToken) {
+                clearAuthSession();
+                return Promise.reject(error);
+            }
+
+            originalRequest._retry = true;
+            try {
+                if (!refreshPromise) {
+                    refreshPromise = axios
+                        .post<{
+                            access_token: string;
+                            refresh_token?: string;
+                            user?: unknown;
+                        }>(`${API_BASE_URL}/auth/refresh`, {
+                            refresh_token: refreshToken,
+                        })
+                        .then(({ data }) => {
+                            localStorage.setItem('access_token', data.access_token);
+                            if (data.refresh_token) {
+                                localStorage.setItem('refresh_token', data.refresh_token);
+                            }
+                            if (data.user) {
+                                localStorage.setItem('user', JSON.stringify(data.user));
+                            }
+                            return data.access_token;
+                        })
+                        .catch((refreshError) => {
+                            clearAuthSession();
+                            throw refreshError;
+                        })
+                        .finally(() => {
+                            refreshPromise = null;
+                        });
                 }
+
+                const newAccessToken = await refreshPromise;
+                if (originalRequest.headers) {
+                    originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+                }
+                return apiClient(originalRequest);
+            } catch {
+                return Promise.reject(error);
             }
         }
         return Promise.reject(error);

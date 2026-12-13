@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { AuthGuard } from '@/components/auth/AuthGuard';
+import { isSafeHttpUrl } from '@/lib/utils';
 import { storeService } from '@/services/store.service';
 import type { StoreDetailResponse } from '@/types/api';
 
@@ -113,7 +114,7 @@ function AdminKycContent() {
     };
 
     return (
-        <main className="mx-auto max-w-5xl px-4 py-8">
+        <div className="mx-auto max-w-5xl px-4 py-8">
             <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-900">
@@ -212,14 +213,20 @@ function AdminKycContent() {
 
                                         <div className="pt-1">
                                             {store.kyc_license_url ? (
-                                                <a
-                                                    href={store.kyc_license_url}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700 underline hover:text-emerald-900"
-                                                >
-                                                    Xem giấy chứng nhận ATVSTP ↗
-                                                </a>
+                                                isSafeHttpUrl(store.kyc_license_url) ? (
+                                                    <a
+                                                        href={store.kyc_license_url.trim()}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700 underline hover:text-emerald-900"
+                                                    >
+                                                        Xem giấy chứng nhận ATVSTP ↗
+                                                    </a>
+                                                ) : (
+                                                    <span className="inline-flex items-center rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-700">
+                                                        Liên kết giấy phép không hợp lệ
+                                                    </span>
+                                                )
                                             ) : (
                                                 <span className="text-sm italic text-red-600">
                                                     Chưa đính kèm liên kết giấy chứng nhận ATVSTP
@@ -290,7 +297,7 @@ function AdminKycContent() {
                     })}
                 </div>
             )}
-        </main>
+        </div>
     );
 }
 

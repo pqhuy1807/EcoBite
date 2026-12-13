@@ -37,7 +37,7 @@ const CATEGORY_OPTIONS: Array<{ value: FoodCategory; label: string }> = [
     { value: 'NOODLES', label: 'Bún / Phở / Mì' },
     { value: 'BAKERY', label: 'Bánh ngọt / Bánh mì' },
     { value: 'VEGETARIAN', label: 'Món chay' },
-    { value: 'DRINKS', label: 'Đồ uống' },
+    { value: 'BEVERAGE', label: 'Đồ uống' },
     { value: 'OTHER', label: 'Khác' },
 ];
 
@@ -50,7 +50,7 @@ const DIETARY_OPTIONS: Array<{ value: DietaryType; label: string }> = [
 const DEFAULT_FOOD_IMAGE =
     'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80';
 
-export default function StoreMenuPage() {
+function StoreMenuContent() {
     const [store, setStore] = useState<StoreDetailResponse | null>(null);
     const [storeNotFound, setStoreNotFound] = useState(false);
     const [menuItems, setMenuItems] = useState<MenuItemResponse[]>([]);
@@ -201,7 +201,6 @@ export default function StoreMenuPage() {
     };
 
     return (
-        <AuthGuard allowedRoles={PARTNER_ROLES}>
             <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
                 <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
                     <div>
@@ -512,6 +511,13 @@ export default function StoreMenuPage() {
                     />
                 )}
             </div>
+    );
+}
+
+export default function StoreMenuPage() {
+    return (
+        <AuthGuard allowedRoles={PARTNER_ROLES}>
+            <StoreMenuContent />
         </AuthGuard>
     );
 }

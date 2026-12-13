@@ -1,75 +1,184 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { storeService } from '@/services/store.service';
+import { AuthGuard } from '@/components/auth/AuthGuard';
 import { useGeolocation } from '@/hooks/useGeolocation';
+import { extractApiErrorMessage } from '@/lib/api-client';
+import { isSafeHttpUrl } from '@/lib/utils';
+import { storeService } from '@/services/store.service';
+import type { StoreDetailResponse, StoreOnboardResponse } from '@/types/api';
 
-export default function StoreOnboardPage() {
+const ONBOARD_ALLOWED_ROLES = ['STORE_PARTNER', 'ADMIN'];
+
+function StoreOnboardContent() {
     const router = useRouter();
     const { coords, refreshLocation, isLoading: isGeoLoading } = useGeolocation();
 
+    const [checkingStore, setCheckingStore] = useState(true);
+    const [existingStore, setExistingStore] = useState<StoreDetailResponse | null>(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [submittedStore, setSubmittedStore] = useState<StoreOnboardResponse | null>(null);
+
     const [storeName, setStoreName] = useState('');
+    const [description, setDescription] = useState('');
     const [phone, setPhone] = useState('');
     const [address, setAddress] = useState('');
     const [latitude, setLatitude] = useState<string>('10.762622');
     const [longitude, setLongitude] = useState<string>('106.682171');
-    const [licenseNumber, setLicenseNumber] = useState('');
-    const [certificateFile, setCertificateFile] = useState<File | null>(null);
+    const [kycLicenseUrl, setKycLicenseUrl] = useState('');
+    const [hasRequestedGps, setHasRequestedGps] = useState(false);
 
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [isSubmittedPending, setIsSubmittedPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const handleGetCurrentGps = () => {
-        refreshLocation();
-        if (coords) {
+    const checkExistingStore = useCallback(async () => {
+        setCheckingStore(true);
+        setLoadError(null);
+        try {
+            const store = await storeService.getMyStore();
+            setExistingStore(store);
+            if (store.kyc_status === 'REJECTED') {
+                setStoreName(store.name || '');
+                setDescription(store.description || '');
+                setPhone(store.phone || '');
+                setAddress(store.address || '');
+                if (store.latitude !== null && store.latitude !== undefined) {
+                    setLatitude(String(store.latitude));
+                }
+                if (store.longitude !== null && store.longitude !== undefined) {
+                    setLongitude(String(store.longitude));
+                }
+                setKycLicenseUrl(store.kyc_license_url || '');
+            }
+        } catch (err: unknown) {
+            const status = (err as { response?: { status?: number } })?.response?.status;
+            if (status === 404) {
+                setExistingStore(null);
+            } else {
+                setLoadError(
+                    extractApiErrorMessage(
+                        err,
+                        'Không thể kiểm tra trạng thái cửa hàng hiện tại.'
+                    )
+                );
+            }
+        } finally {
+            setCheckingStore(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        void checkExistingStore();
+    }, [checkExistingStore]);
+
+    useEffect(() => {
+        if (hasRequestedGps && !isGeoLoading && coords) {
             setLatitude(String(coords.lat));
             setLongitude(String(coords.lng));
         }
-    };
+    }, [hasRequestedGps, isGeoLoading, coords]);
 
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0] || null;
-        if (file && file.size > 5 * 1024 * 1024) {
-            setError('Kích thước tệp vượt quá 5MB. Vui lòng chọn tệp nhỏ hơn.');
-            return;
-        }
-        setError(null);
-        setCertificateFile(file);
+    const handleGetCurrentGps = () => {
+        setHasRequestedGps(true);
+        refreshLocation();
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError(null);
 
-        if (!storeName || !phone || !address || !licenseNumber || !certificateFile) {
-            setError('Vui lòng điền đầy đủ thông tin và tải lên giấy chứng nhận ATVSTP.');
+        const trimmedName = storeName.trim();
+        const trimmedAddress = address.trim();
+        const trimmedDescription = description.trim();
+        const trimmedPhone = phone.trim();
+        const trimmedLicenseUrl = kycLicenseUrl.trim();
+
+        if (!trimmedName || !trimmedAddress) {
+            setError('Vui lòng điền đầy đủ tên cửa hàng và địa chỉ kinh doanh.');
+            return;
+        }
+
+        const parsedLat = Number(latitude.trim());
+        const parsedLng = Number(longitude.trim());
+        if (
+            !latitude.trim() ||
+            !longitude.trim() ||
+            !Number.isFinite(parsedLat) ||
+            !Number.isFinite(parsedLng) ||
+            parsedLat < -90 ||
+            parsedLat > 90 ||
+            parsedLng < -180 ||
+            parsedLng > 180
+        ) {
+            setError(
+                'Tọa độ không hợp lệ. Vĩ độ phải trong [-90, 90] và kinh độ trong [-180, 180].'
+            );
+            return;
+        }
+
+        if (trimmedLicenseUrl && !isSafeHttpUrl(trimmedLicenseUrl)) {
+            setError(
+                'Đường dẫn giấy chứng nhận ATVSTP phải là URL hợp lệ bắt đầu bằng http:// hoặc https://.'
+            );
             return;
         }
 
         setIsSubmitting(true);
         try {
-            await storeService.submitKyc({
-                store_name: storeName,
-                address,
-                phone,
-                latitude: parseFloat(latitude) || 10.762622,
-                longitude: parseFloat(longitude) || 106.682171,
-                license_number: licenseNumber,
-                certificate_file: certificateFile,
+            const res = await storeService.onboardStore({
+                name: trimmedName,
+                description: trimmedDescription || undefined,
+                address: trimmedAddress,
+                phone: trimmedPhone || undefined,
+                latitude: parsedLat,
+                longitude: parsedLng,
+                kyc_license_url: trimmedLicenseUrl || undefined,
             });
-            setIsSubmittedPending(true);
-        } catch {
-            // Nếu chạy demo chưa bật Backend API này, vẫn cho phép hiển thị màn hình PENDING
-            setIsSubmittedPending(true);
+            setSubmittedStore(res);
+        } catch (err: unknown) {
+            setError(
+                extractApiErrorMessage(
+                    err,
+                    'Không thể gửi hồ sơ đăng ký cửa hàng. Vui lòng thử lại.'
+                )
+            );
         } finally {
             setIsSubmitting(false);
         }
     };
 
-    // Màn hình Postcondition / Alternative Flow: Hồ sơ KYC đang chờ duyệt (PENDING)
-    if (isSubmittedPending) {
+    if (checkingStore) {
+        return (
+            <div className="mx-auto max-w-3xl space-y-4 px-4 py-12">
+                <div className="h-24 animate-pulse rounded-2xl bg-gray-100" />
+                <div className="h-80 animate-pulse rounded-2xl bg-gray-100" />
+            </div>
+        );
+    }
+
+    if (loadError) {
+        return (
+            <div className="flex min-h-screen items-center justify-center bg-[#F4F7F5] px-4 py-10">
+                <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-8 text-center shadow-sm">
+                    <p role="alert" className="text-sm font-medium text-red-600">
+                        {loadError}
+                    </p>
+                    <button
+                        type="button"
+                        onClick={() => void checkExistingStore()}
+                        className="mt-5 w-full rounded-xl bg-[#10B981] py-2.5 text-sm font-semibold text-white transition hover:bg-[#0D9668]"
+                    >
+                        Thử lại
+                    </button>
+                </div>
+            </div>
+        );
+    }
+
+    if (submittedStore || existingStore?.kyc_status === 'PENDING') {
+        const displayName = submittedStore?.name ?? existingStore?.name;
         return (
             <div className="flex min-h-screen items-center justify-center bg-[#F4F7F5] px-4 py-10">
                 <div className="w-full max-w-md rounded-2xl bg-white p-8 text-center shadow-sm">
@@ -79,6 +188,11 @@ export default function StoreOnboardPage() {
                     <h2 className="text-xl font-bold text-gray-900">
                         Hồ sơ KYC đang chờ xét duyệt
                     </h2>
+                    {displayName && (
+                        <p className="mt-1 text-sm font-semibold text-gray-800">
+                            {displayName}
+                        </p>
+                    )}
                     <p className="mt-3 text-sm leading-relaxed text-gray-600">
                         Cảm ơn bạn đã đăng ký đối tác EcoBite. Đội ngũ quản trị sẽ kiểm tra
                         giấy phép ATVSTP và phản hồi trong vòng 24 giờ.
@@ -95,6 +209,42 @@ export default function StoreOnboardPage() {
                     >
                         Quay về trang chủ
                     </button>
+                </div>
+            </div>
+        );
+    }
+
+    if (existingStore?.kyc_status === 'APPROVED') {
+        return (
+            <div className="flex min-h-screen items-center justify-center bg-[#F4F7F5] px-4 py-10">
+                <div className="w-full max-w-md rounded-2xl border border-emerald-200 bg-white p-8 text-center shadow-sm">
+                    <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-2xl text-emerald-700">
+                        ✓
+                    </div>
+                    <h2 className="text-xl font-bold text-gray-900">
+                        Hồ sơ cửa hàng đã được phê duyệt
+                    </h2>
+                    <p className="mt-2 text-sm font-semibold text-emerald-700">
+                        {existingStore.name}
+                    </p>
+                    <p className="mt-2 text-sm text-gray-600">
+                        Cửa hàng của bạn đã vượt qua xác minh KYC (APPROVED). Bạn có thể quản
+                        lý thực đơn gốc và mở bán món dư ngay bây giờ.
+                    </p>
+                    <div className="mt-6 flex flex-col gap-2.5">
+                        <Link
+                            href="/store/menu"
+                            className="w-full rounded-xl bg-[#10B981] py-3 text-sm font-semibold text-white transition hover:bg-[#0D9668]"
+                        >
+                            Đi tới Quản lý Thực đơn gốc →
+                        </Link>
+                        <Link
+                            href="/store/dishes"
+                            className="w-full rounded-xl border border-gray-300 bg-white py-3 text-sm font-semibold text-gray-800 transition hover:bg-gray-50"
+                        >
+                            Mở bán Món dư cuối ca
+                        </Link>
+                    </div>
                 </div>
             </div>
         );
@@ -133,13 +283,34 @@ export default function StoreOnboardPage() {
                         Đăng ký Đối tác Cửa hàng EcoBite
                     </h1>
                     <p className="mt-1 text-xs text-gray-500 sm:text-sm">
-                        Hoàn tất thông tin pháp lý và chứng nhận An toàn vệ sinh thực phẩm để
-                        bắt đầu đăng bán suất ăn giải cứu.
+                        Hoàn tất thông tin cửa hàng và đường dẫn chứng nhận An toàn vệ sinh thực
+                        phẩm để gửi xét duyệt đối tác.
                     </p>
                 </div>
 
+                {existingStore?.kyc_status === 'REJECTED' && (
+                    <div
+                        role="status"
+                        className="mb-5 rounded-xl border border-red-300 bg-red-50 p-4 text-xs text-red-800"
+                    >
+                        <p className="font-bold">
+                            Hồ sơ trước đó của &ldquo;{existingStore.name}&rdquo; đã bị từ chối
+                            (REJECTED)
+                        </p>
+                        {existingStore.kyc_reject_reason && (
+                            <p className="mt-1">Lý do: {existingStore.kyc_reject_reason}</p>
+                        )}
+                        <p className="mt-1 text-red-700">
+                            Vui lòng chỉnh sửa thông tin bên dưới và gửi lại hồ sơ xác minh.
+                        </p>
+                    </div>
+                )}
+
                 {error && (
-                    <div className="mb-5 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-600">
+                    <div
+                        role="alert"
+                        className="mb-5 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-600"
+                    >
                         {error}
                     </div>
                 )}
@@ -152,10 +323,14 @@ export default function StoreOnboardPage() {
                         </h2>
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div>
-                                <label className="mb-1 block text-xs font-medium text-gray-700">
-                                    Tên cửa hàng / Quán ăn
+                                <label
+                                    htmlFor="onboard-store-name"
+                                    className="mb-1 block text-xs font-medium text-gray-700"
+                                >
+                                    Tên cửa hàng / Quán ăn *
                                 </label>
                                 <input
+                                    id="onboard-store-name"
                                     type="text"
                                     value={storeName}
                                     onChange={(e) => setStoreName(e.target.value)}
@@ -164,27 +339,53 @@ export default function StoreOnboardPage() {
                                 />
                             </div>
                             <div>
-                                <label className="mb-1 block text-xs font-medium text-gray-700">
+                                <label
+                                    htmlFor="onboard-phone"
+                                    className="mb-1 block text-xs font-medium text-gray-700"
+                                >
                                     Số điện thoại liên hệ
                                 </label>
                                 <input
+                                    id="onboard-phone"
                                     type="tel"
                                     value={phone}
                                     onChange={(e) => setPhone(e.target.value)}
-                                    placeholder="VD: 0901 234 567"
+                                    placeholder="VD: 0901234567"
                                     className="w-full rounded-lg border border-gray-200 px-3.5 py-2.5 text-sm outline-none focus:border-[#10B981]"
                                 />
                             </div>
                         </div>
+
                         <div>
-                            <label className="mb-1 block text-xs font-medium text-gray-700">
-                                Địa chỉ kinh doanh chi tiết
+                            <label
+                                htmlFor="onboard-address"
+                                className="mb-1 block text-xs font-medium text-gray-700"
+                            >
+                                Địa chỉ kinh doanh chi tiết *
                             </label>
                             <input
+                                id="onboard-address"
                                 type="text"
                                 value={address}
                                 onChange={(e) => setAddress(e.target.value)}
                                 placeholder="VD: 227 Nguyễn Văn Cừ, Phường 4, Quận 5, TP.HCM"
+                                className="w-full rounded-lg border border-gray-200 px-3.5 py-2.5 text-sm outline-none focus:border-[#10B981]"
+                            />
+                        </div>
+
+                        <div>
+                            <label
+                                htmlFor="onboard-description"
+                                className="mb-1 block text-xs font-medium text-gray-700"
+                            >
+                                Mô tả cửa hàng (tùy chọn)
+                            </label>
+                            <textarea
+                                id="onboard-description"
+                                rows={2}
+                                value={description}
+                                onChange={(e) => setDescription(e.target.value)}
+                                placeholder="VD: Bánh mì tươi nướng mỗi ngày, mở bán giải cứu cuối ca từ 19h."
                                 className="w-full rounded-lg border border-gray-200 px-3.5 py-2.5 text-sm outline-none focus:border-[#10B981]"
                             />
                         </div>
@@ -200,7 +401,7 @@ export default function StoreOnboardPage() {
                                 type="button"
                                 onClick={handleGetCurrentGps}
                                 disabled={isGeoLoading}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#10B981] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F8A5F] transition hover:bg-[#E6F7F0]"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#10B981] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F8A5F] transition hover:bg-[#E6F7F0] disabled:opacity-50"
                             >
                                 <span>📍</span>
                                 <span>
@@ -211,24 +412,38 @@ export default function StoreOnboardPage() {
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div>
-                                <label className="mb-1 block text-xs font-medium text-gray-700">
-                                    Vĩ độ (Latitude)
+                                <label
+                                    htmlFor="onboard-latitude"
+                                    className="mb-1 block text-xs font-medium text-gray-700"
+                                >
+                                    Vĩ độ (Latitude) *
                                 </label>
                                 <input
+                                    id="onboard-latitude"
                                     type="text"
                                     value={latitude}
-                                    onChange={(e) => setLatitude(e.target.value)}
+                                    onChange={(e) => {
+                                        setHasRequestedGps(false);
+                                        setLatitude(e.target.value);
+                                    }}
                                     className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm text-gray-800 outline-none focus:border-[#10B981] focus:bg-white"
                                 />
                             </div>
                             <div>
-                                <label className="mb-1 block text-xs font-medium text-gray-700">
-                                    Kinh độ (Longitude)
+                                <label
+                                    htmlFor="onboard-longitude"
+                                    className="mb-1 block text-xs font-medium text-gray-700"
+                                >
+                                    Kinh độ (Longitude) *
                                 </label>
                                 <input
+                                    id="onboard-longitude"
                                     type="text"
                                     value={longitude}
-                                    onChange={(e) => setLongitude(e.target.value)}
+                                    onChange={(e) => {
+                                        setHasRequestedGps(false);
+                                        setLongitude(e.target.value);
+                                    }}
                                     className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm text-gray-800 outline-none focus:border-[#10B981] focus:bg-white"
                                 />
                             </div>
@@ -253,48 +468,25 @@ export default function StoreOnboardPage() {
                             Giấy phép An toàn Vệ sinh Thực phẩm
                         </h2>
                         <div>
-                            <label className="mb-1 block text-xs font-medium text-gray-700">
-                                Mã số giấy chứng nhận ATVSTP
+                            <label
+                                htmlFor="onboard-kyc-url"
+                                className="mb-1 block text-xs font-medium text-gray-700"
+                            >
+                                Đường dẫn Giấy chứng nhận ATVSTP (URL http/https)
                             </label>
                             <input
+                                id="onboard-kyc-url"
                                 type="text"
-                                value={licenseNumber}
-                                onChange={(e) => setLicenseNumber(e.target.value)}
-                                placeholder="VD: 1234/2026/ATTP-CNĐK"
+                                value={kycLicenseUrl}
+                                onChange={(e) => setKycLicenseUrl(e.target.value)}
+                                placeholder="https://example.com/certificates/atvstp.pdf"
                                 className="w-full rounded-lg border border-gray-200 px-3.5 py-2.5 text-sm outline-none focus:border-[#10B981]"
                             />
+                            <p className="mt-1 text-[11px] text-gray-500">
+                                Dán liên kết ảnh hoặc PDF Giấy chứng nhận ATVSTP để Admin kiểm
+                                duyệt nhanh chóng.
+                            </p>
                         </div>
-
-                        <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#10B981] bg-[#F4FBF7] px-4 py-5 text-center transition hover:bg-[#E6F7F0]">
-                            <span className="text-xs font-medium text-[#0F8A5F]">
-                                ☁️ Kéo thả hoặc nhấn để tải lên ảnh chụp / PDF Giấy chứng nhận
-                                ATVSTP (Tối đa 5MB)
-                            </span>
-                            <input
-                                type="file"
-                                accept=".pdf,image/*"
-                                onChange={handleFileChange}
-                                className="hidden"
-                            />
-                        </label>
-
-                        {certificateFile && (
-                            <div className="flex items-center justify-between rounded-lg border border-gray-200 bg-gray-50 px-3.5 py-2 text-xs text-gray-700">
-                                <span className="truncate font-medium">
-                                    📄 {certificateFile.name}
-                                </span>
-                                <div className="flex items-center gap-3">
-                                    <span className="text-[#10B981]">✓</span>
-                                    <button
-                                        type="button"
-                                        onClick={() => setCertificateFile(null)}
-                                        className="text-gray-400 hover:text-red-500"
-                                    >
-                                        ✕
-                                    </button>
-                                </div>
-                            </div>
-                        )}
                     </div>
 
                     {/* Footer Action */}
@@ -320,5 +512,13 @@ export default function StoreOnboardPage() {
                 </form>
             </div>
         </div>
+    );
+}
+
+export default function StoreOnboardPage() {
+    return (
+        <AuthGuard allowedRoles={ONBOARD_ALLOWED_ROLES}>
+            <StoreOnboardContent />
+        </AuthGuard>
     );
 }

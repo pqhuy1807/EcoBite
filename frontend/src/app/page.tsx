@@ -10,6 +10,7 @@ import {
 } from '@/components/recommendations/SmartRecommendationsCarousel';
 import { SemanticSearchBar } from '@/components/search/SemanticSearchBar';
 import { useGeolocation } from '@/hooks/useGeolocation';
+import { parsePickupWindowState } from '@/lib/utils';
 import { discoveryService } from '@/services/discovery.service';
 import type { NearbyStore, SemanticSearchResponse, User } from '@/types/api';
 
@@ -73,7 +74,13 @@ const FALLBACK_DEMO_DISHES: RescueDishItem[] = [
     },
 ];
 
-type CategoryFilter = 'ALL' | 'RICE' | 'NOODLES' | 'BAKERY' | 'VEGETARIAN';
+type CategoryFilter =
+    | 'ALL'
+    | 'RICE'
+    | 'NOODLES'
+    | 'BAKERY'
+    | 'VEGETARIAN'
+    | 'BEVERAGE';
 
 function formatDistanceMeters(meters: number): string {
     if (!Number.isFinite(meters) || meters < 0) return 'Gần bạn';
@@ -81,22 +88,9 @@ function formatDistanceMeters(meters: number): string {
     return `${(meters / 1000).toFixed(1).replace('.', ',')} km`;
 }
 
-function estimateCountdownSeconds(pickupWindow: string): number {
-    const matches = pickupWindow.match(/(\d{1,2}):(\d{2})/g);
-    if (!matches || matches.length === 0) return 3600;
-    const endPart = matches[matches.length - 1];
-    const [hours, minutes] = endPart.split(':').map(Number);
-    if (Number.isNaN(hours) || Number.isNaN(minutes)) return 3600;
-
-    const now = new Date();
-    const target = new Date(now);
-    target.setHours(hours, minutes, 0, 0);
-    const diff = Math.floor((target.getTime() - now.getTime()) / 1000);
-    return diff > 0 ? diff : 1800;
-}
-
 function mapNearbyStoresToDishes(stores: NearbyStore[]): RescueDishItem[] {
     const mapped: RescueDishItem[] = [];
+    const now = new Date();
 
     for (const store of stores) {
         const distanceText = formatDistanceMeters(store.distance_meters);
@@ -110,6 +104,7 @@ function mapNearbyStoresToDishes(stores: NearbyStore[]): RescueDishItem[] {
                         Math.round(((originalPrice - discountedPrice) / originalPrice) * 100)
                     )
                     : 0;
+            const windowState = parsePickupWindowState(dish.pickup_window, now);
 
             mapped.push({
                 id: dish.id,
@@ -124,7 +119,7 @@ function mapNearbyStoresToDishes(stores: NearbyStore[]): RescueDishItem[] {
                 tagCaption: dish.is_rule_discount_active
                     ? `Giảm giờ chót • Nhận ${dish.pickup_window}`
                     : `Nhận món: ${dish.pickup_window}`,
-                countdownSeconds: estimateCountdownSeconds(dish.pickup_window),
+                countdownSeconds: windowState.countdownSeconds,
                 imageUrl: dish.image_url || DEFAULT_DISH_IMAGE,
                 category: dish.category as RescueDishItem['category'],
                 lat: store.latitude,
@@ -132,6 +127,9 @@ function mapNearbyStoresToDishes(stores: NearbyStore[]): RescueDishItem[] {
                 allergens: dish.allergens,
                 dietaryNotes: dish.dietary_notes,
                 isUrgentDeal: dish.is_rule_discount_active || discountPercent >= 70,
+                pickupStartTime: windowState.pickupStartTime,
+                pickupEndTime: windowState.pickupEndTime,
+                isBeforePickupStart: windowState.isBeforePickupStart,
             });
         }
     }
@@ -326,6 +324,7 @@ export default function HomeRadarPage() {
                             { id: 'NOODLES', label: 'Mì & Bún' },
                             { id: 'BAKERY', label: 'Bánh ngọt' },
                             { id: 'VEGETARIAN', label: 'Đồ chay' },
+                            { id: 'BEVERAGE', label: 'Đồ uống' },
                         ].map((tab) => (
                             <button
                                 key={tab.id}
@@ -357,8 +356,8 @@ export default function HomeRadarPage() {
             </section>
 
             {/* Bố cục Split-Screen: Danh sách Món - Bản đồ Radar */}
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-                <div className="flex flex-col justify-between lg:col-span-5">
+            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+                <div className="flex min-w-0 flex-col justify-between lg:col-span-5">
                     <div>
                         <div className="mb-4 flex items-end justify-between">
                             <div>
@@ -422,7 +421,7 @@ export default function HomeRadarPage() {
                     </p>
                 </div>
 
-                <div className="lg:col-span-7">
+                <div className="min-w-0 lg:sticky lg:top-20 lg:col-span-7 lg:h-[calc(100vh-7rem)]">
                     <DynamicRadarMap
                         center={coords}
                         radiusKm={radiusKm}

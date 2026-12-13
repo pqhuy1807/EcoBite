@@ -8,34 +8,82 @@ interface AuthGuardProps {
     allowedRoles?: string[];
 }
 
+function clearStaleAuth(): void {
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
+    localStorage.removeItem('user');
+}
+
 export function AuthGuard({ children, allowedRoles }: AuthGuardProps) {
     const router = useRouter();
     const [isAuthorized, setIsAuthorized] = useState(false);
 
+    const rolesKey = allowedRoles ? allowedRoles.join(',') : '';
+
     useEffect(() => {
-        const token = localStorage.getItem('access_token');
-        const rawUser = localStorage.getItem('user');
+        const normalizedAllowedRoles = rolesKey
+            ? rolesKey
+                  .split(',')
+                  .map((role) => role.trim().toUpperCase())
+                  .filter(Boolean)
+            : [];
 
-        if (!token) {
-            router.replace('/login');
-            return;
-        }
+        const checkAuthorization = () => {
+            const token = localStorage.getItem('access_token');
+            const rawUser = localStorage.getItem('user');
 
-        if (allowedRoles && allowedRoles.length > 0 && rawUser) {
-            try {
-                const user = JSON.parse(rawUser);
-                if (user?.role && !allowedRoles.includes(user.role)) {
-                    router.replace('/');
-                    return;
-                }
-            } catch {
+            if (!token) {
+                setIsAuthorized(false);
                 router.replace('/login');
                 return;
             }
-        }
 
-        setIsAuthorized(true);
-    }, [router, allowedRoles]);
+            if (normalizedAllowedRoles.length > 0) {
+                if (!rawUser) {
+                    clearStaleAuth();
+                    setIsAuthorized(false);
+                    router.replace('/login');
+                    return;
+                }
+
+                try {
+                    const user = JSON.parse(rawUser) as { role?: unknown } | null;
+                    const normalizedRole =
+                        user && user.role !== undefined && user.role !== null
+                            ? String(user.role).trim().toUpperCase()
+                            : '';
+
+                    if (!normalizedRole) {
+                        clearStaleAuth();
+                        setIsAuthorized(false);
+                        router.replace('/login');
+                        return;
+                    }
+
+                    if (!normalizedAllowedRoles.includes(normalizedRole)) {
+                        setIsAuthorized(false);
+                        router.replace('/');
+                        return;
+                    }
+                } catch {
+                    clearStaleAuth();
+                    setIsAuthorized(false);
+                    router.replace('/login');
+                    return;
+                }
+            }
+
+            setIsAuthorized(true);
+        };
+
+        checkAuthorization();
+        window.addEventListener('ecobite-auth-change', checkAuthorization);
+        window.addEventListener('storage', checkAuthorization);
+        return () => {
+            window.removeEventListener('ecobite-auth-change', checkAuthorization);
+            window.removeEventListener('storage', checkAuthorization);
+        };
+    }, [router, rolesKey]);
 
     if (!isAuthorized) {
         return (

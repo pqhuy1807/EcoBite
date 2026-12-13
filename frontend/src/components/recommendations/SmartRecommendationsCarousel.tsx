@@ -7,7 +7,7 @@ import { Flame, MapPin, ShieldCheck, Sparkles, Utensils } from 'lucide-react';
 import type { RescueDishItem } from '@/components/DishCard';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { formatDistance, formatVND } from '@/lib/utils';
+import { formatDistance, formatVND, parsePickupWindowState } from '@/lib/utils';
 import { recommendationService } from '@/services/recommendation.service';
 import type { PersonalizedRecommendationItem } from '@/types/api';
 
@@ -39,6 +39,7 @@ export function mapRecommendationToRescueDish(
     const discountPercent = item.discount_percent ?? 0;
     const isUrgent = item.is_urgent_deal || discountPercent >= 70;
     const pickupText = item.pickup_window || 'Trong khung giờ hôm nay';
+    const windowState = parsePickupWindowState(item.pickup_window);
 
     return {
         id: item.dish_id || item.id || '',
@@ -53,7 +54,7 @@ export function mapRecommendationToRescueDish(
         tagCaption: isUrgent
             ? `Giảm giờ chót • Nhận ${pickupText}`
             : `Nhận món: ${pickupText}`,
-        countdownSeconds: 3600,
+        countdownSeconds: windowState.countdownSeconds,
         imageUrl: item.image_url || DEFAULT_FALLBACK_IMAGE,
         category: (item.category as RescueDishItem['category']) || 'RICE',
         lat: item.latitude ?? fallbackCoords.lat,
@@ -62,6 +63,9 @@ export function mapRecommendationToRescueDish(
         dietaryNotes: item.dietary_notes,
         aiJustification: item.ai_justification,
         isUrgentDeal: isUrgent,
+        pickupStartTime: windowState.pickupStartTime,
+        pickupEndTime: windowState.pickupEndTime,
+        isBeforePickupStart: windowState.isBeforePickupStart,
     };
 }
 
@@ -236,9 +240,12 @@ export function SmartRecommendationsCarousel({
                                 <Button
                                     type="button"
                                     size="sm"
+                                    disabled={Boolean(rescueDish.isBeforePickupStart)}
                                     onClick={() => onRescueClick(rescueDish)}
                                 >
-                                    Cứu món ngay
+                                    {rescueDish.isBeforePickupStart && rescueDish.pickupStartTime
+                                        ? `Mở đón từ ${rescueDish.pickupStartTime}`
+                                        : 'Cứu món ngay'}
                                 </Button>
                             </div>
                         </Card>
