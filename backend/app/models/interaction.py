@@ -106,22 +106,22 @@ class Review(Base):
     order: Mapped["Order"] = relationship(
         "Order",
         back_populates="review",
-        lazy="selectin",
+        lazy="raise",
     )
     consumer: Mapped["User"] = relationship(
         "User",
         back_populates="reviews",
-        lazy="selectin",
+        lazy="raise",
     )
     store: Mapped["Store"] = relationship(
         "Store",
         back_populates="reviews",
-        lazy="selectin",
+        lazy="raise",
     )
     dish: Mapped["Dish"] = relationship(
         "Dish",
         back_populates="reviews",
-        lazy="selectin",
+        lazy="raise",
     )
 
     __table_args__ = (
@@ -182,5 +182,5 @@ class Notification(Base):
     user: Mapped["User"] = relationship(
         "User",
         back_populates="notifications",
-        lazy="selectin",
+        lazy="raise",
     )

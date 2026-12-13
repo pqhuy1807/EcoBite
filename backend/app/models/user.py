@@ -87,7 +87,8 @@ class User(Base):
         back_populates="user",
         uselist=False,
         cascade="all, delete-orphan",
-        lazy="selectin",
+        passive_deletes=True,
+        lazy="raise",
     )
 
     # 1-to-N relationship with Store (A STORE_PARTNER user can own multiple stores)
@@ -95,7 +96,8 @@ class User(Base):
         "Store",
         back_populates="owner",
         cascade="all, delete-orphan",
-        lazy="selectin",
+        passive_deletes=True,
+        lazy="raise",
     )
 
     # 1-to-N relationship with Order (placed by this consumer)
@@ -103,7 +105,8 @@ class User(Base):
         "Order",
         back_populates="consumer",
         cascade="all, delete-orphan",
-        lazy="selectin",
+        passive_deletes=True,
+        lazy="raise",
     )
 
     # Gamification & Social relationships
@@ -111,25 +114,29 @@ class User(Base):
         "GreenPointsLedger",
         back_populates="user",
         cascade="all, delete-orphan",
-        lazy="selectin",
+        passive_deletes=True,
+        lazy="raise",
     )
     user_vouchers: Mapped[list["UserVoucher"]] = relationship(
         "UserVoucher",
         back_populates="user",
         cascade="all, delete-orphan",
-        lazy="selectin",
+        passive_deletes=True,
+        lazy="raise",
     )
     reviews: Mapped[list["Review"]] = relationship(
         "Review",
         back_populates="consumer",
         cascade="all, delete-orphan",
-        lazy="selectin",
+        passive_deletes=True,
+        lazy="raise",
     )
     notifications: Mapped[list["Notification"]] = relationship(
         "Notification",
         back_populates="user",
         cascade="all, delete-orphan",
-        lazy="selectin",
+        passive_deletes=True,
+        lazy="raise",
     )
 
 
@@ -175,4 +182,4 @@ class UserPreference(Base):
     )
 
     # 1-to-1 back-reference to User
-    user: Mapped["User"] = relationship("User", back_populates="preference", lazy="selectin")
+    user: Mapped["User"] = relationship("User", back_populates="preference", lazy="raise")

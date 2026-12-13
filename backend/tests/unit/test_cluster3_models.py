@@ -6,6 +6,8 @@ from decimal import Decimal
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.models.dish import Dish
 from app.models.menu_item import ItemCategory
@@ -161,18 +163,28 @@ async def test_order_creation_and_relationships(db_session, setup_cluster3_entit
     )
     db_session.add(order)
     await db_session.commit()
-    await db_session.refresh(order)
+    loaded_order = (
+        await db_session.execute(
+            select(Order)
+            .where(Order.id == order.id)
+            .options(
+                selectinload(Order.consumer),
+                selectinload(Order.store),
+                selectinload(Order.dish),
+            )
+        )
+    ).scalar_one()
 
-    assert isinstance(order.id, uuid.UUID)
-    assert order.order_code == "EB-20261030-0001"
-    assert order.consumer.id == consumer.id
-    assert order.store.id == store.id
-    assert order.dish.id == dish.id
-    assert order.total_amount == Decimal("50000.00")
-    assert order.co2_saved_kg == Decimal("5.00")
+    assert isinstance(loaded_order.id, uuid.UUID)
+    assert loaded_order.order_code == "EB-20261030-0001"
+    assert loaded_order.consumer.id == consumer.id
+    assert loaded_order.store.id == store.id
+    assert loaded_order.dish.id == dish.id
+    assert loaded_order.total_amount == Decimal("50000.00")
+    assert loaded_order.co2_saved_kg == Decimal("5.00")
 
     # Verify Pydantic Response Serialization
-    dto = OrderResponse.model_validate(order)
+    dto = OrderResponse.model_validate(loaded_order)
     assert dto.id == order.id
     assert dto.total_amount == Decimal("50000.00")
     assert dto.status == OrderStatus.CONFIRMED
@@ -205,11 +217,15 @@ async def test_qr_token_single_use_guardrail(db_session, setup_cluster3_entities
     )
     db_session.add_all([order, qr_token])
     await db_session.commit()
-    await db_session.refresh(order)
+    loaded_order = (
+        await db_session.execute(
+            select(Order).where(Order.id == order.id).options(selectinload(Order.qr_token))
+        )
+    ).scalar_one()
     await db_session.refresh(qr_token)
 
-    assert order.qr_token is not None
-    assert order.qr_token.is_used is False
+    assert loaded_order.qr_token is not None
+    assert loaded_order.qr_token.is_used is False
     assert qr_token.token_hash == "hmac_sha256_mock_hash_abc123"
 
     # Simulate merchant scanning QR code successfully
@@ -262,11 +278,17 @@ async def test_payment_transaction_persistence(db_session, setup_cluster3_entiti
     db_session.add(transaction)
     await db_session.commit()
     await db_session.refresh(transaction)
-    await db_session.refresh(order)
+    loaded_order = (
+        await db_session.execute(
+            select(Order)
+            .where(Order.id == order.id)
+            .options(selectinload(Order.payment_transactions))
+        )
+    ).scalar_one()
 
-    assert len(order.payment_transactions) == 1
-    assert order.payment_transactions[0].is_verified is True
-    assert order.payment_transactions[0].raw_ipn_payload["vnp_ResponseCode"] == "00"
+    assert len(loaded_order.payment_transactions) == 1
+    assert loaded_order.payment_transactions[0].is_verified is True
+    assert loaded_order.payment_transactions[0].raw_ipn_payload["vnp_ResponseCode"] == "00"
 
     # Test DTO serialization
     txn_dto = PaymentTransactionResponse.model_validate(transaction)
@@ -274,7 +296,7 @@ async def test_payment_transaction_persistence(db_session, setup_cluster3_entiti
     assert txn_dto.amount == Decimal("25000.00")
 
     # Cascade delete test: Deleting order removes payment transaction
-    await db_session.delete(order)
+    await db_session.delete(loaded_order)
     await db_session.commit()
 
     deleted_txn = await db_session.get(PaymentTransaction, transaction.id)

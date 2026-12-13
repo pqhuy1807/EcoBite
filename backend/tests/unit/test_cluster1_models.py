@@ -5,7 +5,9 @@ from decimal import Decimal
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import event, select
+from sqlalchemy.exc import IntegrityError, InvalidRequestError
+from sqlalchemy.orm import selectinload
 
 from app.models.store import KycStatus, Store
 from app.models.user import DietaryPreference, User, UserPreference, UserRole
@@ -150,21 +152,32 @@ async def test_user_preference_one_to_one_relationship(db_session) -> None:
     )
     db_session.add_all([user, pref])
     await db_session.commit()
-    await db_session.refresh(user)
-    await db_session.refresh(pref)
 
-    assert user.preference is not None
-    assert user.preference.dietary_preference == DietaryPreference.VEGAN
-    assert "Đậu phộng" in user.preference.excluded_allergens
-    assert pref.user.id == user.id
+    loaded_user = (
+        await db_session.execute(
+            select(User).where(User.id == user.id).options(selectinload(User.preference))
+        )
+    ).scalar_one()
+    loaded_pref = (
+        await db_session.execute(
+            select(UserPreference)
+            .where(UserPreference.id == pref.id)
+            .options(selectinload(UserPreference.user))
+        )
+    ).scalar_one()
+
+    assert loaded_user.preference is not None
+    assert loaded_user.preference.dietary_preference == DietaryPreference.VEGAN
+    assert "Đậu phộng" in loaded_user.preference.excluded_allergens
+    assert loaded_pref.user.id == user.id
 
     # Verify Pydantic response serialization
-    pref_dto = UserPreferenceResponse.model_validate(pref)
+    pref_dto = UserPreferenceResponse.model_validate(loaded_pref)
     assert pref_dto.user_id == user.id
     assert pref_dto.max_budget == Decimal("50000.00")
 
     # Test cascade delete: deleting user removes preference
-    await db_session.delete(user)
+    await db_session.delete(loaded_user)
     await db_session.commit()
 
     deleted_pref = await db_session.get(UserPreference, pref.id)
@@ -187,31 +200,72 @@ async def test_store_orm_creation_and_cascade(db_session) -> None:
         phone="02838383838",
         avatar_url="https://ecobite.vn/static/stores/com_tam.jpg",
         kyc_license_url="https://ecobite.vn/static/kyc/license_01.jpg",
-        location="POINT(106.682333 10.762622)",
+        location="SRID=4326;POINT(106.682333 10.762622)",
     )
     db_session.add_all([owner, store])
     await db_session.commit()
-    await db_session.refresh(store)
-    await db_session.refresh(owner)
 
-    assert isinstance(store.id, uuid.UUID)
-    assert store.kyc_status == KycStatus.PENDING
-    assert store.rating_avg == Decimal("5.0")
-    assert store.rating_count == 0
-    assert store.total_co2_saved_kg == Decimal("0.0")
-    assert store.owner.id == owner.id
-    assert len(owner.stores) == 1
-    assert owner.stores[0].id == store.id
+    loaded_store = (
+        await db_session.execute(
+            select(Store).where(Store.id == store.id).options(selectinload(Store.owner))
+        )
+    ).scalar_one()
+    loaded_owner = (
+        await db_session.execute(
+            select(User).where(User.id == owner.id).options(selectinload(User.stores))
+        )
+    ).scalar_one()
+
+    assert isinstance(loaded_store.id, uuid.UUID)
+    assert loaded_store.kyc_status == KycStatus.PENDING
+    assert loaded_store.rating_avg == Decimal("5.0")
+    assert loaded_store.rating_count == 0
+    assert loaded_store.total_co2_saved_kg == Decimal("0.0")
+    assert loaded_store.owner.id == owner.id
+    assert len(loaded_owner.stores) == 1
+    assert loaded_owner.stores[0].id == store.id
 
     # Verify Pydantic StoreResponse serialization
-    store_dto = StoreResponse.model_validate(store)
+    store_dto = StoreResponse.model_validate(loaded_store)
     assert store_dto.id == store.id
     assert store_dto.name == "Cơm Tấm Đêm Sài Gòn"
     assert store_dto.kyc_status == KycStatus.PENDING
 
     # Test cascade delete: removing owner deletes their stores
-    await db_session.delete(owner)
+    await db_session.delete(loaded_owner)
     await db_session.commit()
 
     deleted_store = await db_session.get(Store, store.id)
     assert deleted_store is None
+
+
+@pytest.mark.asyncio
+async def test_user_get_issues_single_query_without_cascading_selectin(db_session) -> None:
+    """C10 regression: loading a User executes 1 SQL query and raises on accidental lazy access."""
+    user = User(
+        email="no_cascade@ecobite.vn",
+        hashed_password="pw",
+        full_name="Single Query User",
+        role=UserRole.STORE_PARTNER,
+    )
+    db_session.add(user)
+    await db_session.commit()
+    user_id = user.id
+    db_session.expunge_all()
+
+    queries: list[str] = []
+
+    def _capture(_conn, _cursor, statement, _params, _ctx, _executemany) -> None:
+        queries.append(statement)
+
+    sync_engine = db_session.bind.sync_engine
+    event.listen(sync_engine, "before_cursor_execute", _capture)
+    try:
+        fetched = await db_session.get(User, user_id)
+    finally:
+        event.remove(sync_engine, "before_cursor_execute", _capture)
+
+    assert fetched is not None
+    assert len(queries) == 1
+    with pytest.raises(InvalidRequestError):
+        _ = fetched.stores

@@ -49,5 +49,5 @@ repos:
         name: Forbid committing active .env files
         entry: 'Directly committing .env or secrets is strictly prohibited. Use .env.example instead.'
         language: fail
-        files: '^\.env(\.local|\.development|\.production)?$'
-        exclude: '^\.env\.example$'
+        files: '(^|/)\.env(\.local|\.development|\.production)?$'
+        exclude: '(^|/)\.env\.example$'

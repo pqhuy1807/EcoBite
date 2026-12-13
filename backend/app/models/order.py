@@ -188,42 +188,45 @@ class Order(Base):
     consumer: Mapped["User"] = relationship(
         "User",
         back_populates="orders",
-        lazy="selectin",
+        lazy="raise",
     )
     store: Mapped["Store"] = relationship(
         "Store",
         back_populates="orders",
-        lazy="selectin",
+        lazy="raise",
     )
     dish: Mapped["Dish"] = relationship(
         "Dish",
         back_populates="orders",
-        lazy="selectin",
+        lazy="raise",
     )
     qr_token: Mapped["QRToken | None"] = relationship(
         "QRToken",
         back_populates="order",
         uselist=False,
         cascade="all, delete-orphan",
-        lazy="selectin",
+        passive_deletes=True,
+        lazy="raise",
     )
     payment_transactions: Mapped[list["PaymentTransaction"]] = relationship(
         "PaymentTransaction",
         back_populates="order",
         cascade="all, delete-orphan",
-        lazy="selectin",
+        passive_deletes=True,
+        lazy="raise",
     )
     review: Mapped["Review | None"] = relationship(
         "Review",
         back_populates="order",
         uselist=False,
         cascade="all, delete-orphan",
-        lazy="selectin",
+        passive_deletes=True,
+        lazy="raise",
     )
     green_points_records: Mapped[list["GreenPointsLedger"]] = relationship(
         "GreenPointsLedger",
         back_populates="order",
-        lazy="selectin",
+        lazy="raise",
     )
 
     __table_args__ = (
@@ -254,6 +257,12 @@ class Order(Base):
         if not self._is_relation_loaded("dish"):
             return None
         return self.dish.name if self.dish is not None else None
+
+    @property
+    def has_reviewed(self) -> bool:
+        if not self._is_relation_loaded("review"):
+            return False
+        return self.review is not None
 
     @property
     def dish_image_url(self) -> str | None:
@@ -320,7 +329,7 @@ class QRToken(Base):
     order: Mapped["Order"] = relationship(
         "Order",
         back_populates="qr_token",
-        lazy="selectin",
+        lazy="raise",
     )
 
 
@@ -394,5 +403,5 @@ class PaymentTransaction(Base):
     order: Mapped["Order"] = relationship(
         "Order",
         back_populates="payment_transactions",
-        lazy="selectin",
+        lazy="raise",
     )

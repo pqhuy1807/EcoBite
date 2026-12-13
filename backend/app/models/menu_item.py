@@ -135,10 +135,10 @@ class MenuItem(Base):
     store: Mapped["Store"] = relationship(
         "Store",
         back_populates="menu_items",
-        lazy="selectin",
+        lazy="raise",
     )
     dishes: Mapped[list["Dish"]] = relationship(
         "Dish",
         back_populates="menu_item",
-        lazy="selectin",
+        lazy="raise",
     )

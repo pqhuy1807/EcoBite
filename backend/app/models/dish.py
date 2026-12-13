@@ -197,23 +197,24 @@ class Dish(Base):
     store: Mapped["Store"] = relationship(
         "Store",
         back_populates="dishes",
-        lazy="selectin",
+        lazy="raise",
     )
     menu_item: Mapped["MenuItem | None"] = relationship(
         "MenuItem",
         back_populates="dishes",
-        lazy="selectin",
+        lazy="raise",
     )
     orders: Mapped[list["Order"]] = relationship(
         "Order",
         back_populates="dish",
-        lazy="selectin",
+        lazy="raise",
     )
     reviews: Mapped[list["Review"]] = relationship(
         "Review",
         back_populates="dish",
         cascade="all, delete-orphan",
-        lazy="selectin",
+        passive_deletes=True,
+        lazy="raise",
     )
 
     # Ràng buộc toàn vẹn dữ liệu: Số lượng suất ăn còn lại không bao giờ được âm
