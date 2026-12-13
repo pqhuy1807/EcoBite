@@ -10,20 +10,31 @@ import hmac
 import logging
 import urllib.parse
 import uuid
-from datetime import UTC, datetime, timedelta, timezone, tzinfo
-from decimal import Decimal
+from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 from typing import Any
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.redis import distributed_lock, is_redis_degraded
+from app.core.time import VIETNAM_TZ
 from app.models.order import Order, OrderStatus, PaymentMethod, PaymentStatus
 from app.repositories import dish_repo, order_repo, payment_repo
 
 logger = logging.getLogger(__name__)
+
+# Real datetime class preserved even when unit tests patch `payment_service.datetime`.
+_DATETIME_TYPE = datetime
+
+
+def _ensure_utc(value: datetime) -> datetime:
+    """Treat naive database datetimes as UTC."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
 
 # VNPay API v2.1.0 endpoint. Override via settings.VNP_URL (sandbox by default).
 
@@ -89,7 +100,7 @@ class PaymentService:
                 detail="Đơn hàng đã được thanh toán hoặc có giao dịch thanh toán trước đó",
             )
 
-        # 4. Check order lifecycle status
+        # 4. Check order lifecycle status and pickup deadline
         if order.status in (
             OrderStatus.CANCELLED,
             OrderStatus.EXPIRED,
@@ -100,14 +111,21 @@ class PaymentService:
                 detail="Đơn hàng không còn hiệu lực để thanh toán",
             )
 
-        # 5. Build VNPay payment request parameters
-        # Vietnam local time (Asia/Ho_Chi_Minh, UTC+7) with safe fallback.
-        try:
-            vietnam_tz: tzinfo = ZoneInfo("Asia/Ho_Chi_Minh")
-        except ZoneInfoNotFoundError:
-            # tzdata unavailable: fall back to fixed UTC+7 offset.
-            vietnam_tz = timezone(timedelta(hours=7))
-        now_vietnam = datetime.now(vietnam_tz)
+        if isinstance(order.pickup_deadline, _DATETIME_TYPE):
+            if datetime.now(UTC) > _ensure_utc(order.pickup_deadline):
+                raise HTTPException(
+                    status_code=status.HTTP_410_GONE,
+                    detail="Đơn hàng đã quá hạn thanh toán",
+                )
+
+        if not settings.VNP_HASH_SECRET:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Cổng thanh toán VNPay chưa được cấu hình",
+            )
+
+        # 5. Build VNPay payment request parameters (Asia/Ho_Chi_Minh, UTC+7)
+        now_vietnam = datetime.now(VIETNAM_TZ)
         txn_ref = order.order_code
 
         # Amount in VND cents
@@ -116,7 +134,7 @@ class PaymentService:
         # VNPay requires date/time in format: YYYYMMDDHHMMSS (Hà Nội, UTC+7)
         vnp_create_date = now_vietnam.strftime("%Y%m%d%H%M%S")
 
-        # Build parameter dict
+        # Build parameter dict (omit vnp_BankCode when empty so URL and HMAC input match)
         vnp_params: dict[str, Any] = {
             "vnp_Version": "2.1.0",
             "vnp_Command": "pay",
@@ -127,19 +145,22 @@ class PaymentService:
             "vnp_Amount": str(vnp_amount),
             "vnp_CreateDate": vnp_create_date,
             "vnp_CurrCode": "VND",
-            "vnp_BankCode": bank_code or "",
             "vnp_IpAddr": client_ip,
             "vnp_Locale": "vn",
             "vnp_ReturnUrl": settings.VNP_RETURN_URL,
         }
+        cleaned_bank_code = bank_code.strip() if bank_code else ""
+        if cleaned_bank_code:
+            vnp_params["vnp_BankCode"] = cleaned_bank_code
 
         # 6. Generate HMAC-SHA512 signature
         vnp_secure_hash = self._generate_vnpay_hash(vnp_params)
 
-        vnp_params["vnp_SecureHash"] = vnp_secure_hash
+        sorted_query_params = dict(sorted(vnp_params.items()))
+        sorted_query_params["vnp_SecureHash"] = vnp_secure_hash
 
         # 7. Build final payment URL
-        payment_url = f"{settings.VNP_URL}?{urllib.parse.urlencode(vnp_params)}"
+        payment_url = f"{settings.VNP_URL}?{urllib.parse.urlencode(sorted_query_params)}"
 
         return {
             "payment_url": payment_url,
@@ -151,26 +172,23 @@ class PaymentService:
     def _generate_vnpay_hash(params: dict[str, Any]) -> str:
         """Generate HMAC-SHA512 signature for VNPay request/response.
 
-        Args:
-            params: Dictionary of VNPay parameters (excluding vnp_SecureHash)
-
-        Returns:
-            Hex string of HMAC-SHA512 signature
+        Only non-empty ``vnp_*`` keys (excluding ``vnp_SecureHash`` and
+        ``vnp_SecureHashType``) are sorted and URL-encoded before signing.
         """
-        # Sort keys alphabetically
-        sorted_params = dict(sorted(params.items()))
+        filtered_params = {
+            key: value
+            for key, value in params.items()
+            if key.startswith("vnp_")
+            and key not in ("vnp_SecureHash", "vnp_SecureHashType")
+            and value is not None
+            and str(value) != ""
+        }
+        sorted_params = dict(sorted(filtered_params.items()))
 
-        # Build query string without vnp_SecureHash.
-        # VNPay requires each value to be URL-encoded (quote_plus) before signing,
-        # and verification must use the exact same encoding to stay consistent
-        # with both request generation and IPN/return verification.
         hash_data = "&".join(
-            f"{key}={urllib.parse.quote_plus(str(value))}"
-            for key, value in sorted_params.items()
-            if value
+            f"{key}={urllib.parse.quote_plus(str(value))}" for key, value in sorted_params.items()
         )
 
-        # Generate HMAC-SHA512
         secret_key = settings.VNP_HASH_SECRET
         if not secret_key:
             raise ValueError("VNP_HASH_SECRET is not configured")
@@ -221,18 +239,40 @@ class PaymentService:
             logger.warning("IPN signature verification failed for txn_ref=%s", txn_ref)
             return {"RspCode": "97", "Message": "Invalid signature"}
 
-        # 3. Extract key fields from IPN payload
+        # 2b. Verify merchant terminal code when configured & provided
+        expected_tmn_code = settings.VNP_TMN_CODE
+        if (
+            expected_tmn_code
+            and "vnp_TmnCode" in query_params
+            and query_params.get("vnp_TmnCode") != expected_tmn_code
+        ):
+            logger.warning(
+                "IPN TmnCode mismatch for txn_ref=%s: expected %s, got %s",
+                txn_ref,
+                expected_tmn_code,
+                query_params.get("vnp_TmnCode"),
+            )
+            return {"RspCode": "97", "Message": "Invalid terminal code"}
+
+        # 3. Extract and safely parse key fields from IPN payload
         vnp_amount = query_params.get("vnp_Amount")
-        vnp_response_code = query_params.get("vnp_ResponseCode", "")
+        vnp_response_code = str(query_params.get("vnp_ResponseCode") or "")
+        vnp_transaction_status = query_params.get("vnp_TransactionStatus")
         vnp_transaction_no = query_params.get("vnp_TransactionNo", "")
         vnp_bank_code = query_params.get("vnp_BankCode", "")
 
-        if vnp_amount is None:
+        if vnp_amount is None or str(vnp_amount).strip() == "":
             logger.error("IPN missing vnp_Amount for txn_ref=%s", txn_ref)
-            return {"RspCode": "04", "Message": "Missing amount"}
+            return {"RspCode": "04", "Message": "Invalid amount"}
 
-        # Amount in VND cents -> Decimal VND
-        amount_vnd = Decimal(str(vnp_amount)) / Decimal(100)
+        try:
+            raw_amount = Decimal(str(vnp_amount))
+            if not raw_amount.is_finite() or raw_amount <= 0:
+                raise InvalidOperation("Amount must be finite and positive")
+            amount_vnd = raw_amount / Decimal(100)
+        except (InvalidOperation, ValueError):
+            logger.error("IPN invalid vnp_Amount=%r for txn_ref=%s", vnp_amount, txn_ref)
+            return {"RspCode": "04", "Message": "Invalid amount"}
 
         # 4. Retrieve order by txn_ref (order_code)
         order = await self.orders.get_by_order_code(txn_ref)
@@ -257,17 +297,16 @@ class PaymentService:
         async with distributed_lock(lock_key, timeout_seconds=30) as acquired:
             if not acquired and not is_redis_degraded():
                 # Lock acquisition failed because another worker holds it in Redis.
-                logger.info("IPN processing locked for txn_ref=%s, waiting for completion", txn_ref)
-                # Check if transaction already exists and is verified
+                logger.info("IPN processing locked for txn_ref=%s", txn_ref)
                 existing = await self.payments.get_verified_by_txn_ref(txn_ref)
                 if existing and existing.is_verified:
                     logger.info("IPN already processed for txn_ref=%s", txn_ref)
-                    return {"RspCode": "00", "Message": "Success"}
-                # Another worker is still processing; avoid racing and let it
-                # complete. Returning success tells VNPay not to retry while the
-                # other worker finalizes the transaction.
-                logger.info("IPN still being processed for txn_ref=%s", txn_ref)
-                return {"RspCode": "00", "Message": "Success"}
+                    return {"RspCode": "02", "Message": "Transaction already processed"}
+                logger.info("IPN still being processed for txn_ref=%s; asking retry", txn_ref)
+                return {
+                    "RspCode": "99",
+                    "Message": "Transaction is being processed, please retry",
+                }
 
             # 7. Check for duplicate processing
             existing_transaction = await self.payments.get_by_txn_ref(txn_ref)
@@ -276,9 +315,13 @@ class PaymentService:
                 logger.info("Duplicate IPN already verified for txn_ref=%s", txn_ref)
                 return {"RspCode": "02", "Message": "Transaction already processed"}
 
-            # 8. Process based on VNPay response code
-            if vnp_response_code == "00":
-                # Payment successful
+            # 8. Process based on VNPay response code AND transaction status
+            is_payment_success = vnp_response_code == "00" and vnp_transaction_status in (
+                None,
+                "",
+                "00",
+            )
+            if is_payment_success:
                 return await self._process_successful_payment(
                     order=order,
                     txn_ref=txn_ref,
@@ -288,12 +331,16 @@ class PaymentService:
                     raw_ipn_payload=dict(query_params),
                 )
             else:
-                # Payment failed - update order status and restore inventory
+                failed_code = (
+                    str(vnp_transaction_status)
+                    if vnp_response_code == "00" and vnp_transaction_status
+                    else vnp_response_code
+                )
                 return await self._process_failed_payment(
                     order=order,
                     txn_ref=txn_ref,
-                    vnp_response_code=vnp_response_code,
-                    vnp_amount=vnp_amount,
+                    vnp_response_code=failed_code,
+                    amount_vnd=amount_vnd,
                     raw_ipn_payload=dict(query_params),
                 )
 
@@ -309,28 +356,33 @@ class PaymentService:
         """Process successful VNPay payment - mark order as paid and record transaction."""
         order_id = order.id
 
-        # Idempotency: do not re-confirm an order that is already paid.
+        # Idempotency: do not create a duplicate PaymentTransaction for already-paid orders.
         if order.payment_status == PaymentStatus.PAID:
-            transaction = await self.payments.create_transaction(
-                order_id=order_id,
-                txn_ref=txn_ref,
-                amount=amount_vnd,
-                vnp_transaction_no=vnp_transaction_no,
-                vnp_bank_code=vnp_bank_code,
-                vnp_response_code="00",
-                raw_ipn_payload=raw_ipn_payload,
-                commit=False,
-            )
-            transaction.is_verified = True
-            await self.db.commit()
-            await self.db.refresh(transaction)
-            await self.db.refresh(order)
             logger.info(
                 "Payment already processed for order_id=%s, txn_ref=%s",
-                order.id,
+                order_id,
                 txn_ref,
             )
             return {"RspCode": "02", "Message": "Transaction already processed"}
+
+        # State-machine guard: never mark COD, CANCELLED, EXPIRED, or COMPLETED orders PAID.
+        if order.payment_method != PaymentMethod.VNPAY or order.status not in (
+            OrderStatus.CONFIRMED,
+            OrderStatus.READY_FOR_PICKUP,
+        ):
+            logger.error(
+                "VNPay reconciliation alert: successful IPN received for ineligible order_id=%s, "
+                "txn_ref=%s (payment_method=%s, status=%s, payment_status=%s)",
+                order_id,
+                txn_ref,
+                order.payment_method,
+                order.status,
+                order.payment_status,
+            )
+            return {
+                "RspCode": "02",
+                "Message": "Order already cancelled or invalid for VNPay payment",
+            }
 
         # Atomic DB guard against concurrent IPNs (especially in Redis-degraded mode)
         updated_order = await self.orders.mark_paid_if_pending(
@@ -343,7 +395,7 @@ class PaymentService:
         if updated_order is None:
             await self.db.rollback()
             logger.info(
-                "Concurrent IPN lost race for order_id=%s, txn_ref=%s",
+                "Concurrent IPN lost race or order ineligible for order_id=%s, txn_ref=%s",
                 order_id,
                 txn_ref,
             )
@@ -380,22 +432,28 @@ class PaymentService:
         order: Order,
         txn_ref: str,
         vnp_response_code: str,
-        vnp_amount: str,
+        amount_vnd: Decimal,
         raw_ipn_payload: dict[str, Any],
     ) -> dict[str, Any]:
         """Process failed VNPay payment - mark order as failed and restore inventory."""
-        # Status-transition integrity: only fail/cancel orders that are still
+        # Status-transition integrity: only fail/cancel VNPay orders that are still
         # pending payment. A completed or already-cancelled order must not be
         # transitioned again, and its stock must not be restored twice.
-        if order.payment_status != PaymentStatus.PENDING or order.status not in (
-            OrderStatus.CONFIRMED,
-            OrderStatus.READY_FOR_PICKUP,
+        if (
+            order.payment_method != PaymentMethod.VNPAY
+            or order.payment_status != PaymentStatus.PENDING
+            or order.status
+            not in (
+                OrderStatus.CONFIRMED,
+                OrderStatus.READY_FOR_PICKUP,
+            )
         ):
             logger.warning(
-                "Failed IPN ignored for non-pending order_id=%s, txn_ref=%s "
-                "(status=%s, payment_status=%s)",
+                "Failed IPN ignored for ineligible order_id=%s, txn_ref=%s "
+                "(payment_method=%s, status=%s, payment_status=%s)",
                 order.id,
                 txn_ref,
+                order.payment_method,
                 order.status,
                 order.payment_status,
             )
@@ -421,7 +479,7 @@ class PaymentService:
         transaction = await self.payments.create_transaction(
             order_id=order_id,
             txn_ref=txn_ref,
-            amount=Decimal(str(vnp_amount)) / Decimal(100),
+            amount=amount_vnd,
             vnp_response_code=vnp_response_code,
             raw_ipn_payload=raw_ipn_payload,
             commit=False,
@@ -490,27 +548,25 @@ class PaymentService:
 
     @staticmethod
     def _verify_vnpay_ipn_signature(params: dict[str, Any]) -> bool:
-        """Verify HMAC-SHA512 signature for VNPay IPN/return.
-
-        Args:
-            params: VNPay parameters including vnp_SecureHash
-
-        Returns:
-            True if signature is valid, False otherwise
-        """
-        # Extract and remove the signature for verification
+        """Verify HMAC-SHA512 signature for VNPay IPN/return (case-insensitive hex)."""
         provided_hash = params.get("vnp_SecureHash")
         if not provided_hash:
             logger.warning("Missing vnp_SecureHash in parameters")
             return False
 
-        # Remove vnp_SecureHash and vnp_SecureHashType for hash computation (VNPay spec)
+        if not settings.VNP_HASH_SECRET:
+            logger.error("VNP_HASH_SECRET is not configured; cannot verify VNPay signature")
+            return False
+
         params_without_hash = {
-            k: v for k, v in params.items() if k not in ("vnp_SecureHash", "vnp_SecureHashType")
+            k: v
+            for k, v in params.items()
+            if k.startswith("vnp_")
+            and k not in ("vnp_SecureHash", "vnp_SecureHashType")
+            and v is not None
+            and str(v) != ""
         }
 
-        # Generate expected hash
         expected_hash = PaymentService._generate_vnpay_hash(params_without_hash)
 
-        # Use constant-time comparison to prevent timing attacks
-        return hmac.compare_digest(expected_hash, provided_hash)
+        return hmac.compare_digest(expected_hash.lower(), str(provided_hash).lower())

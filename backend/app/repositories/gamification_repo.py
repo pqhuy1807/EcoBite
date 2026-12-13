@@ -74,6 +74,54 @@ class GamificationRepository:
 
         return int(new_balance)
 
+    async def atomic_add_points(
+        self,
+        user_id: uuid.UUID,
+        points: int,
+        *,
+        commit: bool = False,
+    ) -> int | None:
+        """Atomically credit green points to prevent lost updates under concurrency.
+
+        Executes:
+            UPDATE users
+            SET green_points_balance = green_points_balance + :points
+            WHERE id = :user_id
+            RETURNING green_points_balance
+
+        When ``points == 0``, returns the user's current balance (or None if missing).
+        Returns None if ``points < 0`` or the user does not exist.
+        """
+        if points < 0:
+            return None
+        if points == 0:
+            existing_user = await self.get_user_by_id(user_id)
+            return int(existing_user.green_points_balance) if existing_user is not None else None
+
+        stmt = (
+            update(User)
+            .where(User.id == user_id)
+            .values(green_points_balance=User.green_points_balance + points)
+            .returning(User.green_points_balance)
+            .execution_options(synchronize_session=False)
+        )
+        result = await self.db.execute(stmt)
+        new_balance = result.scalar_one_or_none()
+
+        if new_balance is None:
+            return None
+
+        if commit:
+            await self.db.commit()
+        else:
+            await self.db.flush()
+
+        cached_user = await self.db.get(User, user_id)
+        if cached_user is not None:
+            await self.db.refresh(cached_user)
+
+        return int(new_balance)
+
     async def get_ledger_by_user(
         self,
         user_id: uuid.UUID,

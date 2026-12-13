@@ -382,6 +382,28 @@ async def test_atomic_mark_token_as_used_prevents_replay_attack(
     assert "đã được sử dụng" in str(exc_info.value.detail)
 
 
+async def test_token_hash_is_one_way_sha256_of_hmac_and_rebuild_works(
+    db_session: AsyncSession,
+) -> None:
+    """[C5] QRToken.token_hash lưu SHA-256(sig), không lưu sig thô; rebuild_signed_payload khớp."""
+    order, consumer = await _seed_order(db_session)
+    service = QRService(db_session)
+    repo = QRTokenRepository(db_session)
+
+    token = await service.generate_order_qr_token(order.id, consumer.id, order.pickup_deadline)
+    raw_sig = parse_qs(urlparse(token).query)["sig"][0]
+    stored = await repo.get_by_order_id(order.id)
+    assert stored is not None
+
+    assert stored.token_hash != raw_sig
+    assert stored.token_hash == hashlib.sha256(raw_sig.encode("utf-8")).hexdigest()
+
+    rebuilt = service.rebuild_signed_payload(order.id, consumer.id, stored)
+    assert rebuilt == token
+    verified = await service.verify_qr_token(rebuilt, now=FIXED_NOW)
+    assert verified.id == stored.id
+
+
 # ==============================================================================
 # 3. Configuration secret key handling & zero secret leakage
 # ==============================================================================

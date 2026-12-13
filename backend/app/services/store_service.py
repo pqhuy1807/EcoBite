@@ -1,14 +1,32 @@
 """Business logic for Store Onboarding & Admin KYC Verification."""
 
+import math
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlparse
 from uuid import UUID
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.store import KycStatus, Store
-from app.repositories import store_repo
+from app.repositories import dish_repo, store_repo
+
+
+def _validate_optional_http_url(raw_value: Any, field_name: str) -> str | None:
+    """Ensure optional URL fields use http:// or https:// with a valid host."""
+    if raw_value is None:
+        return None
+    stripped = str(raw_value).strip()
+    if not stripped:
+        return None
+    parsed = urlparse(stripped)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"{field_name} phải sử dụng giao thức http:// hoặc https:// hợp lệ",
+        )
+    return stripped
 
 
 def _serialize_store(store: Store) -> dict[str, Any]:
@@ -54,26 +72,63 @@ class StoreService:
                 detail="Tên cửa hàng và địa chỉ không được để trống",
             )
 
-        latitude = float(store_data.get("latitude", 10.776889))
-        longitude = float(store_data.get("longitude", 106.700806))
-        if not (-90.0 <= latitude <= 90.0) or not (-180.0 <= longitude <= 180.0):
+        raw_lat = store_data.get("latitude")
+        raw_lng = store_data.get("longitude")
+        if raw_lat is None or raw_lng is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Vĩ độ (latitude) và kinh độ (longitude) GPS là bắt buộc",
+            )
+        try:
+            latitude = float(raw_lat)
+            longitude = float(raw_lng)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Tọa độ GPS không hợp lệ",
+            ) from exc
+        if (
+            not (math.isfinite(latitude) and math.isfinite(longitude))
+            or not (-90.0 <= latitude <= 90.0)
+            or not (-180.0 <= longitude <= 180.0)
+        ):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Tọa độ GPS không hợp lệ",
             )
 
-        store = await store_repo.create_store(
-            self.db,
-            owner_id=partner_id,
-            name=name,
-            description=store_data.get("description"),
-            address=address,
-            phone=store_data.get("phone"),
-            avatar_url=store_data.get("avatar_url"),
-            kyc_license_url=store_data.get("kyc_license_url"),
-            latitude=latitude,
-            longitude=longitude,
+        avatar_url = _validate_optional_http_url(store_data.get("avatar_url"), "avatar_url")
+        kyc_license_url = _validate_optional_http_url(
+            store_data.get("kyc_license_url"), "kyc_license_url"
         )
+
+        existing_store = await store_repo.get_store_by_owner_id(self.db, partner_id)
+        if existing_store is not None and existing_store.kyc_status == KycStatus.REJECTED:
+            store = await store_repo.update_rejected_store_for_resubmit(
+                self.db,
+                existing_store,
+                name=name,
+                description=store_data.get("description"),
+                address=address,
+                phone=store_data.get("phone"),
+                avatar_url=avatar_url,
+                kyc_license_url=kyc_license_url,
+                latitude=latitude,
+                longitude=longitude,
+            )
+        else:
+            store = await store_repo.create_store(
+                self.db,
+                owner_id=partner_id,
+                name=name,
+                description=store_data.get("description"),
+                address=address,
+                phone=store_data.get("phone"),
+                avatar_url=avatar_url,
+                kyc_license_url=kyc_license_url,
+                latitude=latitude,
+                longitude=longitude,
+            )
 
         return {
             "id": str(store.id),
@@ -133,12 +188,18 @@ class StoreService:
                 detail="Không tìm thấy cửa hàng cần duyệt",
             )
 
+        target_status = KycStatus(decision)
         updated = await store_repo.update_store_status(
             self.db,
             store,
-            kyc_status=KycStatus(decision),
+            kyc_status=target_status,
             reject_reason=reject_reason,
+            commit=False,
         )
+        if target_status == KycStatus.REJECTED:
+            await dish_repo.deactivate_store_dishes(self.db, store.id, commit=False)
+        await self.db.commit()
+        await self.db.refresh(updated)
 
         return {
             "store_id": str(updated.id),

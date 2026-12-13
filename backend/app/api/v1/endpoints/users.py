@@ -88,14 +88,23 @@ async def update_my_preferences(
         )
 
     diet = payload.dietary_preference
-    pref = await preference_repo.create_or_update(
-        db,
-        current_user.id,
-        preferred_categories=payload.preferred_categories,
-        dietary_preference=diet,
-        excluded_allergens=payload.excluded_allergens,
-        max_budget=payload.max_budget,
-    )
+    if "max_budget" in payload.model_fields_set:
+        pref = await preference_repo.create_or_update(
+            db,
+            current_user.id,
+            preferred_categories=payload.preferred_categories,
+            dietary_preference=diet,
+            excluded_allergens=payload.excluded_allergens,
+            max_budget=payload.max_budget,
+        )
+    else:
+        pref = await preference_repo.create_or_update(
+            db,
+            current_user.id,
+            preferred_categories=payload.preferred_categories,
+            dietary_preference=diet,
+            excluded_allergens=payload.excluded_allergens,
+        )
     return {
         "id": str(pref.id),
         "user_id": str(pref.user_id),

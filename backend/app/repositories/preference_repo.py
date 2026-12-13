@@ -34,6 +34,13 @@ async def get_by_user_id(db: AsyncSession, user_id: uuid.UUID) -> UserPreference
     return result.scalar_one_or_none()
 
 
+class _UnsetType:
+    """Sentinel type distinguishing omitted fields from explicit ``None``."""
+
+
+_UNSET = _UnsetType()
+
+
 async def create_or_update(
     db: AsyncSession,
     user_id: uuid.UUID,
@@ -41,22 +48,26 @@ async def create_or_update(
     preferred_categories: list[str] | None = None,
     dietary_preference: DietaryPreference | None = None,
     excluded_allergens: list[str] | None = None,
-    max_budget: Decimal | None = None,
+    max_budget: Decimal | None | _UnsetType = _UNSET,
 ) -> UserPreference:
     """Create (if missing) or partially update a user's preference row.
 
     ``excluded_allergens`` is always normalized to EUAllergen canonical keys
     before persisting, keeping the allergen hard-invariant stable across the
     platform (Guardrail #7).
+
+    Pass ``max_budget=None`` explicitly to clear a previously saved budget;
+    omit ``max_budget`` (leaving ``_UNSET``) to preserve the existing value.
     """
     pref = await get_by_user_id(db, user_id)
     if pref is None:
+        resolved_budget: Decimal | None = None if isinstance(max_budget, _UnsetType) else max_budget
         pref = UserPreference(
             user_id=user_id,
             preferred_categories=[c.upper() for c in (preferred_categories or [])],
             dietary_preference=dietary_preference or DietaryPreference.NONE,
             excluded_allergens=normalize_excluded_allergens(excluded_allergens or []),
-            max_budget=max_budget,
+            max_budget=resolved_budget,
         )
         db.add(pref)
     else:
@@ -66,7 +77,7 @@ async def create_or_update(
             pref.dietary_preference = dietary_preference
         if excluded_allergens is not None:
             pref.excluded_allergens = normalize_excluded_allergens(excluded_allergens)
-        if max_budget is not None:
+        if not isinstance(max_budget, _UnsetType):
             pref.max_budget = max_budget
     await db.commit()
     await db.refresh(pref)

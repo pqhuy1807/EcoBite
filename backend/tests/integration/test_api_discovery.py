@@ -92,8 +92,8 @@ async def _setup_approved_store_with_dish(
         "/api/v1/dishes",
         json={
             "menu_item_id": menu_item_id,
-            "pickup_start_time": "14:00:00",
-            "pickup_end_time": "22:00:00",
+            "pickup_start_time": "00:00:00",
+            "pickup_end_time": "23:59:59",
             "total_quantity": 5,
         },
         headers={"Authorization": f"Bearer {partner_token}"},
@@ -245,3 +245,53 @@ async def test_discovery_nearby_excludes_sold_out_dish(
     # Quán vẫn hiển thị trong bản đồ nhưng không còn suất ăn nào để mở bán
     assert data["total"] == 1
     assert data["results"][0]["dishes"] == []
+
+
+async def test_discovery_nearby_excludes_pending_and_rejected_stores(
+    client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    """Radar công khai chỉ trả về quán đã APPROVED KYC, loại bỏ PENDING và REJECTED."""
+    partner_token = await _register_and_login(
+        client, "partner_pending_radar@ecobite.vn", "store_partner", db_session=db_session
+    )
+    admin_token = await _register_and_login(
+        client, "admin_pending_radar@ecobite.vn", "admin", db_session=db_session
+    )
+
+    pending_resp = await client.post(
+        "/api/v1/stores/onboard",
+        json={
+            "name": "Quán Chờ Duyệt Radar",
+            "address": "123 Nguyễn Huệ, Q.1",
+            "latitude": 10.7768,
+            "longitude": 106.7008,
+        },
+        headers={"Authorization": f"Bearer {partner_token}"},
+    )
+    assert pending_resp.status_code == 201
+
+    rejected_resp = await client.post(
+        "/api/v1/stores/onboard",
+        json={
+            "name": "Quán Bị Từ Chối Radar",
+            "address": "124 Nguyễn Huệ, Q.1",
+            "latitude": 10.7768,
+            "longitude": 106.7008,
+        },
+        headers={"Authorization": f"Bearer {partner_token}"},
+    )
+    assert rejected_resp.status_code == 201
+    rej_id = rejected_resp.json()["id"]
+    await client.patch(
+        f"/api/v1/admin/stores/{rej_id}/review",
+        json={"decision": "REJECTED", "reject_reason": "Thiếu giấy phép"},
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+
+    nearby = await client.get(
+        "/api/v1/stores/nearby",
+        params={"lat": 10.7769, "lng": 106.7009, "radius_km": 3.0},
+    )
+    assert nearby.status_code == 200
+    assert nearby.json()["total"] == 0

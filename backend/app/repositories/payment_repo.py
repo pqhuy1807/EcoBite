@@ -94,9 +94,10 @@ class PaymentTransactionRepository:
             .options(
                 selectinload(PaymentTransaction.order),
             )
+            .order_by(PaymentTransaction.created_at.desc(), PaymentTransaction.id.desc())
         )
         result = await self.db.execute(stmt)
-        return result.scalar_one_or_none()
+        return result.scalars().first()
 
     async def list_by_order_id(
         self,
@@ -170,6 +171,7 @@ class PaymentTransactionRepository:
             .options(
                 selectinload(PaymentTransaction.order),
             )
+            .order_by(PaymentTransaction.created_at.desc(), PaymentTransaction.id.desc())
         )
         result = await self.db.execute(stmt)
-        return result.scalar_one_or_none()
+        return result.scalars().first()

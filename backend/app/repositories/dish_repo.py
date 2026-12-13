@@ -143,13 +143,16 @@ async def atomic_increment_quantity(
     if quantity <= 0:
         return None
 
-    new_rem = Dish.remaining_quantity + quantity
+    capped_rem = case(
+        (Dish.remaining_quantity + quantity > Dish.total_quantity, Dish.total_quantity),
+        else_=Dish.remaining_quantity + quantity,
+    )
 
     stmt = (
         update(Dish)
         .where(Dish.id == dish_id)
         .values(
-            remaining_quantity=new_rem,
+            remaining_quantity=capped_rem,
             status=case(
                 (Dish.status == DishStatus.SOLD_OUT, DishStatus.ACTIVE),
                 else_=Dish.status,
@@ -172,3 +175,27 @@ async def atomic_increment_quantity(
         await db.refresh(dish)
 
     return dish
+
+
+async def deactivate_store_dishes(
+    db: AsyncSession,
+    store_id: uuid.UUID,
+    *,
+    commit: bool = True,
+) -> int:
+    """Deactivate all ACTIVE dishes belonging to a store (e.g., when KYC is rejected)."""
+    stmt = (
+        update(Dish)
+        .where(
+            Dish.store_id == store_id,
+            Dish.status == DishStatus.ACTIVE,
+        )
+        .values(status=DishStatus.INACTIVE)
+    )
+    result = await db.execute(stmt)
+    updated_count = int(getattr(result, "rowcount", 0) or 0)
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
+    return updated_count

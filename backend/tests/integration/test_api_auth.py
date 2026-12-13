@@ -114,3 +114,36 @@ async def test_login_unknown_email_returns_401(client) -> None:
     )
 
     assert response.status_code == 401
+
+
+async def test_login_inactive_user_returns_403_json_and_form(client, db_session) -> None:
+    """[H5] Tài khoản is_active=False bị chặn 403 khi login (JSON/Form), sai mật khẩu 401."""
+    from sqlalchemy import select
+
+    from app.models.user import User
+
+    reg = await client.post(REGISTER_URL, json=USER_PAYLOAD)
+    assert reg.status_code == 201
+
+    user = (
+        await db_session.execute(select(User).where(User.email == USER_PAYLOAD["email"]))
+    ).scalar_one()
+    user.is_active = False
+    await db_session.commit()
+
+    json_resp = await client.post(
+        LOGIN_URL,
+        json={"email": USER_PAYLOAD["email"], "password": USER_PAYLOAD["password"]},
+    )
+    assert json_resp.status_code == 403
+    assert json_resp.json()["detail"] == "Inactive user"
+
+    form_resp = await client.post(LOGIN_URL, data=FORM_CREDENTIALS)
+    assert form_resp.status_code == 403
+    assert form_resp.json()["detail"] == "Inactive user"
+
+    wrong_pw_resp = await client.post(
+        LOGIN_URL,
+        json={"email": USER_PAYLOAD["email"], "password": "WrongPassword123!"},
+    )
+    assert wrong_pw_resp.status_code == 401

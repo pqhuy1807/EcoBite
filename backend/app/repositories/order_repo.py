@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql.elements import ColumnElement
 
-from app.models.order import Order, OrderStatus, PaymentStatus
+from app.models.order import Order, OrderStatus, PaymentMethod, PaymentStatus
 
 
 class OrderRepository:
@@ -59,6 +59,7 @@ class OrderRepository:
                 selectinload(Order.store),
                 selectinload(Order.dish),
                 selectinload(Order.qr_token),
+                selectinload(Order.review),
             )
             .execution_options(populate_existing=True)
         )
@@ -112,6 +113,7 @@ class OrderRepository:
             .options(
                 selectinload(Order.store),
                 selectinload(Order.dish),
+                selectinload(Order.review),
             )
         )
 
@@ -171,6 +173,7 @@ class OrderRepository:
             .where(
                 Order.id == order_id,
                 Order.status.in_(allowed_statuses),
+                Order.payment_status != PaymentStatus.PAID,
             )
             .values(status=OrderStatus.CANCELLED)
             .execution_options(synchronize_session=False)
@@ -259,7 +262,9 @@ class OrderRepository:
             update(Order)
             .where(
                 Order.id == order_id,
+                Order.payment_method == PaymentMethod.VNPAY,
                 Order.payment_status == PaymentStatus.PENDING,
+                Order.status.in_((OrderStatus.CONFIRMED, OrderStatus.READY_FOR_PICKUP)),
             )
             .values(
                 payment_status=PaymentStatus.PAID,
@@ -295,6 +300,7 @@ class OrderRepository:
             update(Order)
             .where(
                 Order.id == order_id,
+                Order.payment_method == PaymentMethod.VNPAY,
                 Order.payment_status == PaymentStatus.PENDING,
                 Order.status.in_((OrderStatus.CONFIRMED, OrderStatus.READY_FOR_PICKUP)),
             )

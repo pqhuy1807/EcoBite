@@ -4,10 +4,24 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 from typing import Literal
+from urllib.parse import urlparse
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 from app.models.store import KycStatus
+
+
+def _validate_http_url(value: str | None) -> str | None:
+    """Allow only absolute http:// or https:// URLs (blocks javascript:, data:, etc.)."""
+    if value is None:
+        return None
+    stripped = value.strip()
+    if not stripped:
+        return None
+    parsed = urlparse(stripped)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        raise ValueError("URL phải sử dụng giao thức http:// hoặc https:// hợp lệ")
+    return stripped
 
 
 class StoreOnboardRequest(BaseModel):
@@ -19,7 +33,13 @@ class StoreOnboardRequest(BaseModel):
     latitude: float = Field(..., ge=-90.0, le=90.0)
     longitude: float = Field(..., ge=-180.0, le=180.0)
     phone: str | None = Field(default=None, max_length=20)
+    avatar_url: str | None = Field(default=None, max_length=500)
     kyc_license_url: str | None = Field(default=None, max_length=500)
+
+    @field_validator("avatar_url", "kyc_license_url")
+    @classmethod
+    def validate_urls(cls, value: str | None) -> str | None:
+        return _validate_http_url(value)
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -69,6 +89,11 @@ class StoreCreate(StoreBase):
         description="Đường dẫn ảnh Giấy chứng nhận ATVSTP",
     )
 
+    @field_validator("avatar_url", "kyc_license_url")
+    @classmethod
+    def validate_urls(cls, value: str | None) -> str | None:
+        return _validate_http_url(value)
+
 
 class StoreUpdate(BaseModel):
     """Payload to partially update store information."""
@@ -81,6 +106,11 @@ class StoreUpdate(BaseModel):
     latitude: float | None = Field(default=None, ge=-90.0, le=90.0)
     longitude: float | None = Field(default=None, ge=-180.0, le=180.0)
     kyc_license_url: str | None = None
+
+    @field_validator("avatar_url", "kyc_license_url")
+    @classmethod
+    def validate_urls(cls, value: str | None) -> str | None:
+        return _validate_http_url(value)
 
 
 class StoreKycReview(BaseModel):

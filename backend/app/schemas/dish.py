@@ -111,6 +111,12 @@ class DishBatchItem(BaseModel):
     allergens: list[AllergenWarning] = Field(default_factory=list)
     dietary_notes: list[str] = Field(default_factory=list)
 
+    @model_validator(mode="after")
+    def validate_remaining_quantity(self) -> "DishBatchItem":
+        if self.remaining_quantity is not None and self.remaining_quantity > self.quantity:
+            raise ValueError("Remaining quantity cannot exceed quantity")
+        return self
+
 
 class DishBatchPublish(BaseModel):
     """Shared pickup window and non-empty set of items for batch publication."""

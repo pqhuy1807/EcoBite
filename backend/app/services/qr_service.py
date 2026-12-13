@@ -53,6 +53,11 @@ def _compute_hmac_signature(
     ).hexdigest()
 
 
+def _hash_signature(signature: str) -> str:
+    """Hash a raw HMAC-SHA256 signature with SHA-256 before storing in DB (Guardrail #3)."""
+    return hashlib.sha256(signature.encode("utf-8")).hexdigest()
+
+
 @dataclass(frozen=True, slots=True)
 class ParsedQRPayload:
     """Structured components decoded from an `ecobite://pickup?...` QR token string."""
@@ -183,7 +188,7 @@ class QRService:
         try:
             await self.qr_tokens.create_qr_token(
                 order_id=order_id,
-                token_hash=signature,
+                token_hash=_hash_signature(signature),
                 nonce=nonce,
                 expires_at=expires_at,
                 is_used=False,
@@ -201,6 +206,70 @@ class QRService:
         logger.info("Generated dynamic QR token for order_id=%s", order_id)
         return self.build_qr_payload_string(
             order_id=order_id,
+            user_id=user_id,
+            nonce=nonce,
+            expires_at_raw=expires_at_raw,
+            signature=signature,
+        )
+
+    @classmethod
+    def rebuild_signed_payload(
+        cls,
+        order_id: uuid.UUID,
+        user_id: uuid.UUID,
+        qr_token: QRToken,
+    ) -> str:
+        """Deterministically rebuild the signed `ecobite://pickup?...` URI from a stored token."""
+        expires_at_raw = _format_utc_iso(qr_token.expires_at)
+        signature = _compute_hmac_signature(
+            order_id=order_id,
+            user_id=user_id,
+            nonce=qr_token.nonce,
+            expires_at_raw=expires_at_raw,
+        )
+        if not hmac.compare_digest(qr_token.token_hash, _hash_signature(signature)):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Mã QR không khớp với dữ liệu chữ ký đã lưu",
+            )
+        return cls.build_qr_payload_string(
+            order_id=order_id,
+            user_id=user_id,
+            nonce=qr_token.nonce,
+            expires_at_raw=expires_at_raw,
+            signature=signature,
+        )
+
+    async def rotate_expired_qr_token(
+        self,
+        *,
+        existing_token: QRToken,
+        user_id: uuid.UUID,
+        expires_at: datetime,
+        commit: bool = True,
+    ) -> str:
+        """Rotate an expired, unused QR token in place with a fresh nonce and signature."""
+        resolved_expires_at = _ensure_utc(expires_at)
+        expires_at_raw = _format_utc_iso(resolved_expires_at)
+        nonce = secrets.token_hex(NONCE_NUM_BYTES)
+        signature = _compute_hmac_signature(
+            order_id=existing_token.order_id,
+            user_id=user_id,
+            nonce=nonce,
+            expires_at_raw=expires_at_raw,
+        )
+        existing_token.nonce = nonce
+        existing_token.token_hash = _hash_signature(signature)
+        existing_token.expires_at = resolved_expires_at
+        if commit:
+            await self.db.commit()
+            await self.db.refresh(existing_token)
+        else:
+            await self.db.flush()
+
+        logger.info("Rotated expired dynamic QR token for order_id=%s", existing_token.order_id)
+        return self.build_qr_payload_string(
+            order_id=existing_token.order_id,
             user_id=user_id,
             nonce=nonce,
             expires_at_raw=expires_at_raw,
@@ -248,7 +317,7 @@ class QRService:
             )
 
         if qr_token.order_id != parsed.order_id or not hmac.compare_digest(
-            qr_token.token_hash, parsed.signature
+            qr_token.token_hash, _hash_signature(parsed.signature)
         ):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,

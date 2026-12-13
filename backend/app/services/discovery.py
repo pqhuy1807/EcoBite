@@ -1,12 +1,15 @@
 """Spatial Discovery Service (PostGIS ST_DWithin / Haversine Radar Search)."""
 
+from datetime import datetime
 from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import VIETNAM_TZ, now_vietnam, to_vietnam_datetime
 from app.models.dish import DishStatus
 from app.models.menu_item import ItemCategory
+from app.models.store import KycStatus
 from app.repositories import store_repo
 from app.services.dish_service import DishService
 
@@ -26,6 +29,8 @@ class DiscoveryService:
         lng: float,
         radius_km: float = 3.0,
         category: str | None = None,
+        *,
+        now: datetime | None = None,
     ) -> dict[str, Any]:
         """Truy vấn các cửa hàng trong bán kính chỉ định và trả về món đang mở bán."""
         if not (MIN_RADIUS_KM <= radius_km <= MAX_RADIUS_KM):
@@ -42,6 +47,13 @@ class DiscoveryService:
                 detail=f"category phải thuộc 6 danh mục chuẩn: {valid_categories}",
             )
 
+        if now is None:
+            now_vn = now_vietnam()
+        elif now.tzinfo is None:
+            now_vn = now.replace(tzinfo=VIETNAM_TZ)
+        else:
+            now_vn = to_vietnam_datetime(now)
+
         nearby_stores = await store_repo.list_nearby_stores(
             self.db,
             lat=lat,
@@ -51,11 +63,20 @@ class DiscoveryService:
 
         results: list[dict[str, Any]] = []
         for store, dist_m in nearby_stores:
+            if store.kyc_status != KycStatus.APPROVED:
+                continue
             store_lat, store_lng = store_repo.parse_point_wkt(store.location)
 
             active_dishes: list[dict[str, Any]] = []
             for d in store.dishes:
                 if d.status != DishStatus.ACTIVE or d.remaining_quantity <= 0:
+                    continue
+                if (
+                    d.created_at is not None
+                    and to_vietnam_datetime(d.created_at).date() < now_vn.date()
+                ):
+                    continue
+                if d.pickup_end_time < now_vn.time():
                     continue
                 if category_upper and d.category.value != category_upper:
                     continue
@@ -71,6 +92,8 @@ class DiscoveryService:
                         pickup_start_time=d.pickup_start_time,
                         pickup_end_time=d.pickup_end_time,
                         override_discounted_price=override_val,
+                        current_time=now_vn,
+                        rule_discount_start_time=d.rule_discount_start_time,
                     )
                 )
                 active_dishes.append(

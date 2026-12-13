@@ -2,6 +2,7 @@
 
 import uuid
 
+from fastapi import HTTPException, status
 from jose import JWTError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,10 +44,15 @@ async def authenticate_user(
     email: str,
     password: str,
 ) -> User | None:
-    """Return the user only when both email exists and password verifies."""
+    """Return the user when credentials verify; raise 403 if the account is inactive."""
     user = await user_service.get_user_by_email(db, email)
     if user is None or not verify_password(password, user.hashed_password):
         return None
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Inactive user",
+        )
     return user
 
 
@@ -55,6 +61,11 @@ async def login_for_user(db: AsyncSession, email: str, password: str) -> Token |
     user = await authenticate_user(db, email, password)
     if user is None:
         return None
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Inactive user",
+        )
     return _build_token_response(user)
 
 

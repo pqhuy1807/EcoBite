@@ -9,6 +9,9 @@ from fastapi import HTTPException, status
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.allergens import canonicalize_allergen_labels, fold_vietnamese, normalize_allergens
+from app.core.redis import distributed_lock
+from app.core.time import now_vietnam, to_vietnam_datetime, to_vietnam_time
 from app.models.dish import Dish, DishStatus
 from app.models.menu_item import MenuItem
 from app.models.store import KycStatus, Store
@@ -50,13 +53,11 @@ class DishService:
             return override, rush_price, False
 
         rescue_price = (price * Decimal("0.50")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        now = current_time.time() if isinstance(current_time, datetime) else current_time
-        if now is None:
-            now = datetime.now().time()
-        default_rush_start = max(
-            pickup_start_time,
-            (datetime.combine(datetime.today(), pickup_end_time) - timedelta(minutes=45)).time(),
-        )
+        now = to_vietnam_time(current_time)
+        base_date = datetime(2000, 1, 1).date()
+        dt_start = datetime.combine(base_date, pickup_start_time)
+        dt_end = datetime.combine(base_date, pickup_end_time)
+        default_rush_start = max(dt_start, dt_end - timedelta(minutes=45)).time()
         rush_start = rule_discount_start_time or default_rush_start
         rush_active = rush_start <= now <= pickup_end_time
         return (rush_price if rush_active else rescue_price), rush_price, rush_active
@@ -71,8 +72,13 @@ class DishService:
 
         Trả về 0 nếu đã bước vào khung giờ chót hoặc đã quá giờ đóng cửa.
         """
-        now_dt = current_time if current_time else datetime.now()
-        dt_end = datetime.combine(now_dt.date(), pickup_end_time)
+        if current_time is None:
+            now_dt = now_vietnam()
+        elif current_time.tzinfo is not None:
+            now_dt = to_vietnam_datetime(current_time)
+        else:
+            now_dt = current_time
+        dt_end = datetime.combine(now_dt.date(), pickup_end_time, tzinfo=now_dt.tzinfo)
         dt_rush_start = dt_end - timedelta(minutes=rush_window_minutes)
         remaining_seconds = int((dt_rush_start - now_dt).total_seconds())
         return max(0, remaining_seconds)
@@ -215,14 +221,48 @@ class DishService:
         if override_price is not None:
             rescue_price = override_price
 
-        explicit_allergens = [
-            a.model_dump() if hasattr(a, "model_dump") else a
+        explicit_allergens: list[dict[str, Any]] = [
+            a.model_dump() if hasattr(a, "model_dump") else dict(a)
             for a in dish_data.get("allergens", [])
         ]
+        seen_keys: set[str] = set()
+        for entry in explicit_allergens:
+            raw_label = str(entry.get("allergen") or "").strip()
+            if not raw_label:
+                continue
+            canonical_names = normalize_allergens([raw_label], strict=False)
+            if canonical_names:
+                seen_keys.update(canonical_names)
+            else:
+                seen_keys.add(fold_vietnamese(raw_label))
+
+        for base_label in canonicalize_allergen_labels(menu_item.base_allergens or []):
+            canonical_names = normalize_allergens([base_label], strict=False)
+            key = canonical_names[0] if canonical_names else fold_vietnamese(base_label)
+            if key and key not in seen_keys:
+                seen_keys.add(key)
+                explicit_allergens.append(
+                    {
+                        "allergen": base_label,
+                        "risk_level": "HIGH",
+                        "source": "EXPLICIT",
+                        "reason": f"Kế thừa từ thực đơn gốc ({menu_item.name})",
+                    }
+                )
+
         total_quantity = int(dish_data.get("total_quantity") or dish_data.get("quantity", 1))
-        remaining_quantity = dish_data.get("remaining_quantity")
-        if remaining_quantity is None:
-            remaining_quantity = total_quantity
+        if total_quantity <= 0:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Total quantity must be greater than zero",
+            )
+        remaining_raw = dish_data.get("remaining_quantity")
+        remaining_quantity = total_quantity if remaining_raw is None else int(remaining_raw)
+        if remaining_quantity < 0 or remaining_quantity > total_quantity:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Remaining quantity cannot exceed total quantity",
+            )
         dish_status = DishStatus.SOLD_OUT if remaining_quantity == 0 else DishStatus.ACTIVE
         return Dish(
             store_id=menu_item.store_id,
@@ -259,33 +299,48 @@ class DishService:
         return [self.serialize_dish(dish) for dish in result.scalars().all()]
 
     async def update_dish_quantity(self, dish_id: uuid.UUID, quantity: int) -> dict[str, Any]:
-        dish = await self.db.get(Dish, dish_id)
-        if dish is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dish not found")
-        if quantity > dish.total_quantity:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Quantity cannot exceed the originally published amount",
+        async with distributed_lock(f"lock:dish:{dish_id}", blocking_timeout_seconds=2.0):
+            dish = await self.db.get(Dish, dish_id)
+            if dish is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dish not found")
+            store = await self.db.get(Store, dish.store_id)
+            if store is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Store not found")
+            self._ensure_store_approved(store)
+            if quantity < 0 or quantity > dish.total_quantity:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Quantity cannot exceed the originally published amount",
+                )
+            if dish.status not in (DishStatus.ACTIVE, DishStatus.SOLD_OUT):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Không thể cập nhật số lượng cho món ăn đã hết hạn hoặc ngừng bán",
+                )
+            new_status = DishStatus.SOLD_OUT if quantity == 0 else DishStatus.ACTIVE
+            result = await self.db.execute(
+                update(Dish)
+                .where(
+                    Dish.id == dish_id,
+                    Dish.total_quantity >= quantity,
+                    Dish.status.in_((DishStatus.ACTIVE, DishStatus.SOLD_OUT)),
+                )
+                .values(remaining_quantity=quantity, status=new_status)
+                .execution_options(synchronize_session=False)
             )
-        new_status = DishStatus.SOLD_OUT if quantity == 0 else DishStatus.ACTIVE
-        result = await self.db.execute(
-            update(Dish)
-            .where(Dish.id == dish_id, Dish.total_quantity >= quantity)
-            .values(remaining_quantity=quantity, status=new_status)
-        )
-        if getattr(result, "rowcount", 0) != 1:
-            await self.db.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Dish quantity changed concurrently; reload and retry",
-            )
-        await self.db.commit()
-        await self.db.refresh(dish)
-        return {
-            "dish_id": dish.id,
-            "remaining_quantity": dish.remaining_quantity,
-            "status": dish.status,
-        }
+            if getattr(result, "rowcount", 0) != 1:
+                await self.db.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Dish quantity changed concurrently; reload and retry",
+                )
+            await self.db.commit()
+            await self.db.refresh(dish)
+            return {
+                "dish_id": dish.id,
+                "remaining_quantity": dish.remaining_quantity,
+                "status": dish.status,
+            }
 
     @classmethod
     def serialize_dish(cls, dish: Dish) -> dict[str, Any]:

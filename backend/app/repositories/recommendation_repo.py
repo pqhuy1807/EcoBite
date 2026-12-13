@@ -18,7 +18,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, time
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from geoalchemy2 import Geography
 from geoalchemy2.functions import ST_Distance, ST_DWithin
@@ -32,18 +31,18 @@ from sqlalchemy import (
     not_,
     or_,
     select,
+    true,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.allergens import expand_sql_exclusion_terms
+from app.core.allergens import expand_sql_exact_terms, expand_sql_exclusion_terms
+from app.core.time import to_vietnam_time
 from app.models.dish import Dish, DishStatus
 from app.models.menu_item import DietaryType, ItemCategory, MenuItem
 from app.models.store import KycStatus, Store
 from app.models.user import DietaryPreference
 from app.repositories.store_repo import haversine_distance_meters, parse_point_wkt
-
-VIETNAM_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
 
 @dataclass
@@ -62,14 +61,40 @@ def _dialect_name(db: AsyncSession) -> str:
 
 def _now_vn(current_time_vn: datetime | time | None) -> time:
     """Resolve the current Asia/Ho_Chi_Minh time-of-day for pickup-window checks."""
-    if current_time_vn is None:
-        return datetime.now(VIETNAM_TZ).time()
-    if isinstance(current_time_vn, datetime):
-        return current_time_vn.astimezone(VIETNAM_TZ).time()
-    return current_time_vn
+    return to_vietnam_time(current_time_vn)
 
 
-def _build_allergen_not_exists_clauses(dialect: str, tokens: list[str]):
+def _build_allergen_match_conditions(
+    text_expr: Any,
+    tokens: list[str],
+    exact_tokens: list[str],
+) -> list[Any]:
+    """Build SQL LIKE and exact-match predicates for allergen exclusion.
+
+    SQLite's built-in ``LOWER()`` only lowercases ASCII letters, so tokens
+    containing uppercase non-ASCII Vietnamese letters (e.g. ``Đ``, ``Ố``) also
+    emit a direct ``LIKE`` predicate.  Short 2-char labels (``Cá``, ``Sò``,
+    ``Ốc``, ``Mè``) use exact ``IN (...)`` matching to avoid substring
+    collisions such as ``"Cà phê sữa"``.
+    """
+    conds: list[Any] = []
+    lower_expr = func.lower(text_expr)
+    for token in tokens:
+        conds.append(lower_expr.like(f"%{token}%"))
+        if any(not ch.isascii() and ch.isupper() for ch in token):
+            conds.append(text_expr.like(f"%{token}%"))
+    if exact_tokens:
+        trimmed = func.trim(text_expr)
+        conds.append(func.lower(trimmed).in_(exact_tokens))
+        conds.append(trimmed.in_(exact_tokens))
+    return conds
+
+
+def _build_allergen_not_exists_clauses(
+    dialect: str,
+    tokens: list[str],
+    exact_tokens: list[str] | None = None,
+) -> list[Any]:
     """Build ``NOT EXISTS`` SQL clauses excluding dishes with any matching allergen.
 
     Two sources are checked independently (both must pass — a dish is unsafe if
@@ -80,47 +105,87 @@ def _build_allergen_not_exists_clauses(dialect: str, tokens: list[str]):
        via ``menu_items.id = dishes.menu_item_id`` (LEFT OUTER JOIN semantics:
        dishes without a menu item never match this clause and therefore pass).
     """
-    if not tokens:
+    resolved_exact = list(exact_tokens or [])
+    if not tokens and not resolved_exact:
         return []
 
-    clauses: list = []
+    clauses: list[Any] = []
 
     # --- Clause 1: dishes.allergens (array of objects with "allergen" field) ---
-    jt = (
-        func.json_each(Dish.allergens)
-        if dialect == "sqlite"
-        else func.jsonb_array_elements(Dish.allergens)
-    )
+    jt: Any
+    text_expr: Any
     if dialect == "sqlite":
+        jt = func.json_each(Dish.allergens)
         text_expr = func.json_extract(column("value"), "$.allergen")
     else:
-        text_expr = func.jsonb_extract_path_text(column("value"), "allergen")
+        jt = func.jsonb_array_elements(Dish.allergens).table_valued("value").lateral()
+        text_expr = func.jsonb_extract_path_text(jt.c.value, "allergen")
 
-    token_conds = [func.lower(text_expr).like(f"%{token}%") for token in tokens]
+    token_conds = _build_allergen_match_conditions(text_expr, tokens, resolved_exact)
     subq = select(literal("1")).select_from(jt).where(or_(*token_conds))
     clauses.append(not_(exists(subq)))
 
     # --- Clause 2: menu_items.base_allergens (array of strings) ---
-    jt2 = (
-        func.json_each(MenuItem.base_allergens)
-        if dialect == "sqlite"
-        else (func.jsonb_array_elements_text(MenuItem.base_allergens))
-    )
-    text_expr2: Any = column("value")
-    token_conds2 = [func.lower(text_expr2).like(f"%{token}%") for token in tokens]
-    subq2 = (
-        select(literal("1"))
-        .select_from(jt2)
-        .where(
-            and_(
-                MenuItem.id == Dish.menu_item_id,
-                or_(*token_conds2),
+    jt2: Any
+    text_expr2: Any
+    if dialect == "sqlite":
+        jt2 = func.json_each(MenuItem.base_allergens)
+        text_expr2 = column("value")
+        token_conds2 = _build_allergen_match_conditions(text_expr2, tokens, resolved_exact)
+        subq2 = (
+            select(literal("1"))
+            .select_from(jt2)
+            .where(
+                and_(
+                    MenuItem.id == Dish.menu_item_id,
+                    or_(*token_conds2),
+                )
             )
         )
-    )
+    else:
+        jt2 = (
+            func.jsonb_array_elements_text(MenuItem.base_allergens).table_valued("value").lateral()
+        )
+        text_expr2 = jt2.c.value
+        token_conds2 = _build_allergen_match_conditions(text_expr2, tokens, resolved_exact)
+        subq2 = (
+            select(literal("1"))
+            .select_from(MenuItem)
+            .join(jt2, true())
+            .where(
+                and_(
+                    MenuItem.id == Dish.menu_item_id,
+                    or_(*token_conds2),
+                )
+            )
+        )
     clauses.append(not_(exists(subq2)))
 
     return clauses
+
+
+def _build_postgresql_candidates_stmt(
+    *,
+    lat: float,
+    lng: float,
+    radius_km: float,
+    conditions: list[Any],
+    limit: int,
+) -> Any:
+    """Build the PostGIS candidate query for PostgreSQL."""
+    max_distance_m = radius_km * 1000.0
+    user_geo = cast(func.ST_SetSRID(func.ST_MakePoint(lng, lat), 4326), Geography(srid=4326))
+    store_geo = cast(Store.location, Geography(srid=4326))
+    pg_conditions = [*conditions, ST_DWithin(store_geo, user_geo, max_distance_m)]
+    dist_expr = ST_Distance(store_geo, user_geo).label("distance_meters")
+    return (
+        select(Dish, dist_expr, Store)
+        .join(Store, Dish.store_id == Store.id)
+        .where(and_(*pg_conditions))
+        .options(selectinload(Dish.store))
+        .order_by(dist_expr)
+        .limit(limit)
+    )
 
 
 async def fetch_safe_candidates(
@@ -166,8 +231,9 @@ async def fetch_safe_candidates(
     max_distance_m = radius_km * 1000.0
     now = _now_vn(current_time_vn)
     tokens = expand_sql_exclusion_terms(excluded_allergens or [])
+    exact_tokens = expand_sql_exact_terms(excluded_allergens or [])
 
-    conditions: list = [
+    conditions: list[Any] = [
         Dish.status == DishStatus.ACTIVE,
         Dish.remaining_quantity > 0,
         Dish.pickup_end_time >= now,
@@ -182,21 +248,15 @@ async def fetch_safe_candidates(
     if categories:
         conditions.append(Dish.category.in_(categories))
 
-    conditions.extend(_build_allergen_not_exists_clauses(dialect, tokens))
+    conditions.extend(_build_allergen_not_exists_clauses(dialect, tokens, exact_tokens))
 
     if dialect == "postgresql":
-        user_geo = cast(func.ST_SetSRID(func.ST_MakePoint(lng, lat), 4326), Geography)
-        store_geo = cast(Store.location, Geography)
-        conditions.append(ST_DWithin(store_geo, user_geo, max_distance_m))
-        dist_expr = ST_Distance(store_geo, user_geo).label("distance_meters")
-
-        stmt = (
-            select(Dish, dist_expr, Store)
-            .join(Store, Dish.store_id == Store.id)
-            .where(and_(*conditions))
-            .options(selectinload(Dish.store))
-            .order_by(dist_expr)
-            .limit(limit)
+        stmt = _build_postgresql_candidates_stmt(
+            lat=lat,
+            lng=lng,
+            radius_km=radius_km,
+            conditions=conditions,
+            limit=limit,
         )
         result = await db.execute(stmt)
         return [
@@ -230,6 +290,8 @@ async def list_candidate_dishes(
     radius_km: float,
     excluded_allergens: list[str],
     limit: int,
+    dietary_preference: DietaryPreference = DietaryPreference.NONE,
+    current_time_vn: datetime | time | None = None,
 ) -> list[tuple[Dish, float, Store]]:
     """Backward-compatible wrapper around :func:`fetch_safe_candidates`.
 
@@ -241,7 +303,9 @@ async def list_candidate_dishes(
         lat=lat,
         lng=lng,
         radius_km=radius_km,
+        current_time_vn=current_time_vn,
         excluded_allergens=excluded_allergens,
+        dietary_preference=dietary_preference,
         limit=limit,
     )
     return [(c.dish, c.distance_meters, c.store) for c in candidates]

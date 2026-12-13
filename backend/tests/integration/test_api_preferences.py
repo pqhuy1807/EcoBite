@@ -174,3 +174,42 @@ async def test_preferences_max_budget_serialization(
     )
     assert response.status_code == 200, response.text
     assert response.json()["max_budget"] == 75000.0
+
+
+@pytest.mark.asyncio
+async def test_put_preferences_preserves_and_clears_max_budget_to_null(
+    client: AsyncClient, consumer: dict[str, object]
+) -> None:
+    """Setting max_budget=50000, partial update preserving it, then clearing with null."""
+    set_resp = await client.put(
+        "/api/v1/users/me/preferences",
+        headers=consumer["headers"],
+        json={"max_budget": 50000, "preferred_categories": ["RICE"]},
+    )
+    assert set_resp.status_code == 200, set_resp.text
+    assert set_resp.json()["max_budget"] == 50000.0
+
+    # Partial update omitting max_budget must preserve 50000.0
+    partial_resp = await client.put(
+        "/api/v1/users/me/preferences",
+        headers=consumer["headers"],
+        json={"dietary_preference": "VEGETARIAN"},
+    )
+    assert partial_resp.status_code == 200, partial_resp.text
+    assert partial_resp.json()["max_budget"] == 50000.0
+    assert partial_resp.json()["dietary_preference"] == "VEGETARIAN"
+
+    # Explicit max_budget: null must clear it to None
+    clear_resp = await client.put(
+        "/api/v1/users/me/preferences",
+        headers=consumer["headers"],
+        json={"max_budget": None},
+    )
+    assert clear_resp.status_code == 200, clear_resp.text
+    assert clear_resp.json()["max_budget"] is None
+    assert clear_resp.json()["dietary_preference"] == "VEGETARIAN"
+    assert clear_resp.json()["preferred_categories"] == ["RICE"]
+
+    get_resp = await client.get("/api/v1/users/me/preferences", headers=consumer["headers"])
+    assert get_resp.status_code == 200
+    assert get_resp.json()["max_budget"] is None

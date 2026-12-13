@@ -24,7 +24,9 @@ from typing import Any
 
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.core.security import hash_password
+from app.core.time import VIETNAM_TZ, now_vietnam
 from app.db.base import Base
 from app.db.session import AsyncSessionLocal, engine
 from app.models.dish import Dish, DishStatus
@@ -46,6 +48,11 @@ from app.models.order import (
 )
 from app.models.store import KycStatus, Store
 from app.models.user import DietaryPreference, User, UserPreference, UserRole
+from app.services.qr_service import (
+    _compute_hmac_signature,
+    _format_utc_iso,
+    _hash_signature,
+)
 
 DEFAULT_PASSWORD = "Password123!"
 
@@ -63,7 +70,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Cơm Tấm Bụi Sài Gòn - Hai Bà Trưng",
         "description": "Cơm tấm sườn bì chả nướng than hoa gia truyền nức tiếng trung tâm Quận 1",
         "address": "100 Hai Bà Trưng, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh",
-        "location": "POINT(106.7005 10.7792)",
+        "location": "SRID=4326;POINT(106.7005 10.7792)",
         "kyc_status": KycStatus.APPROVED,
         "avatar_url": "https://images.unsplash.com/photo-1544025162-d76694265947?w=500",
         "rating_avg": Decimal("4.85"),
@@ -231,7 +238,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Bánh Mì Huỳnh Hoa - Lê Thị Riêng",
         "description": "Thương hiệu bánh mì patê thịt chả trứ danh Sài Gòn ngập tràn topping",
         "address": "26 Lê Thị Riêng, Phường Bến Thành, Quận 1, TP. Hồ Chí Minh",
-        "location": "POINT(106.6917 10.7716)",
+        "location": "SRID=4326;POINT(106.6917 10.7716)",
         "kyc_status": KycStatus.APPROVED,
         "avatar_url": "https://images.unsplash.com/photo-1509440159596-0249088772ff?w=500",
         "rating_avg": Decimal("4.92"),
@@ -283,7 +290,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "The Coffee House - Pasteur",
         "description": "Không gian cà phê sáng tạo với đồ uống pha chế và các loại bánh ngọt tươi",
         "address": "141 Pasteur, Phường Võ Thị Sáu, Quận 3, TP. Hồ Chí Minh",
-        "location": "POINT(106.6961 10.7845)",
+        "location": "SRID=4326;POINT(106.6961 10.7845)",
         "kyc_status": KycStatus.APPROVED,
         "avatar_url": "https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=500",
         "rating_avg": Decimal("4.78"),
@@ -297,7 +304,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
                 "original_price": Decimal("45000.00"),
                 "image_url": "https://images.unsplash.com/photo-1555507036-ab1f4038808a?w=600",
                 "standard_ingredients": ["Kem sữa tươi", "Phúc bồn tử", "Bột mì", "Trứng"],
-                "base_allergens": ["Milk (Sữa)", "Eggs (Trứng)", "Gluten"],
+                "base_allergens": ["Milk/Dairy (Sữa)", "Eggs (Trứng)", "Gluten"],
                 "dietary_type": DietaryType.VEGETARIAN,
                 "dish": {
                     "name": "Bánh Mousse Phúc Bồn Tử (Cuối Ngày)",
@@ -310,7 +317,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
                     "remaining_quantity": 4,
                     "allergens": [
                         {
-                            "allergen": "Milk (Sữa)",
+                            "allergen": "Milk/Dairy (Sữa)",
                             "risk_level": "HIGH",
                             "source": "EXPLICIT",
                             "reason": "Kem bơ sữa",
@@ -328,7 +335,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Katinat Saigon Kafe - Đồng Khởi",
         "description": "Chuỗi đồ uống hiện đại nổi tiếng với các dòng trà trái cây và bánh nướng t",
         "address": "91 Đồng Khởi, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh",
-        "location": "POINT(106.7038 10.7745)",
+        "location": "SRID=4326;POINT(106.7038 10.7745)",
         "kyc_status": KycStatus.APPROVED,
         "avatar_url": "https://images.unsplash.com/photo-1556881286-fc6915169721?w=500",
         "rating_avg": Decimal("4.80"),
@@ -342,7 +349,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
                 "original_price": Decimal("40000.00"),
                 "image_url": "https://images.unsplash.com/photo-1555507036-ab1f4038808a?w=600",
                 "standard_ingredients": ["Bột mì", "Bơ Pháp", "Phô mai", "Trứng muối"],
-                "base_allergens": ["Gluten", "Milk (Sữa)", "Eggs (Trứng)"],
+                "base_allergens": ["Gluten", "Milk/Dairy (Sữa)", "Eggs (Trứng)"],
                 "dietary_type": DietaryType.NON_VEGAN,
                 "dish": {
                     "name": "Croissant Trứng Muối (Giờ Vàng Chiều)",
@@ -373,7 +380,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Pizza 4P's - Lê Thánh Tôn",
         "description": "Nghệ thuật ẩm thực Pizza lò củi thủ công và phô mai tươi tự làm",
         "address": "8/15 Lê Thánh Tôn, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh",
-        "location": "POINT(106.7046 10.7801)",
+        "location": "SRID=4326;POINT(106.7046 10.7801)",
         "kyc_status": KycStatus.APPROVED,
         "avatar_url": "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=500",
         "rating_avg": Decimal("4.96"),
@@ -393,7 +400,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
                     "Cà chua bi",
                     "Lá húng tây",
                 ],
-                "base_allergens": ["Gluten", "Milk (Sữa)"],
+                "base_allergens": ["Gluten", "Milk/Dairy (Sữa)"],
                 "dietary_type": DietaryType.NON_VEGAN,
                 "dish": {
                     "name": "Pizza Phô Mai Burrata (Suất Giải Cứu)",
@@ -406,7 +413,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
                     "remaining_quantity": 2,
                     "allergens": [
                         {
-                            "allergen": "Milk (Sữa)",
+                            "allergen": "Milk/Dairy (Sữa)",
                             "risk_level": "HIGH",
                             "source": "EXPLICIT",
                             "reason": "Phô mai tươi",
@@ -424,7 +431,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Bếp Chay An Lạc - Phạm Hồng Thái",
         "description": "Quán ẩm thực thực dưỡng chay thanh tịnh, bảo vệ sức khỏe và môi trường",
         "address": "32 Phạm Hồng Thái, Phường Bến Thành, Quận 1, TP. Hồ Chí Minh",
-        "location": "POINT(106.6935 10.7725)",
+        "location": "SRID=4326;POINT(106.6935 10.7725)",
         "kyc_status": KycStatus.APPROVED,
         "avatar_url": "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=500",
         "rating_avg": Decimal("4.88"),
@@ -468,7 +475,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Tous Les Jours - Nguyễn Đình Chiểu",
         "description": "Tiệm bánh phong cách Pháp - Á Á Châu với các mẻ bánh nướng thơm lừng trong",
         "address": "180 Nguyễn Đình Chiểu, Phường Đa Kao, Quận 1, TP. Hồ Chí Minh",
-        "location": "POINT(106.6948 10.7852)",
+        "location": "SRID=4326;POINT(106.6948 10.7852)",
         "kyc_status": KycStatus.APPROVED,
         "avatar_url": "https://images.unsplash.com/photo-1509440159596-0249088772ff?w=500",
         "rating_avg": Decimal("4.82"),
@@ -482,7 +489,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
                 "original_price": Decimal("38000.00"),
                 "image_url": "https://images.unsplash.com/photo-1555507036-ab1f4038808a?w=600",
                 "standard_ingredients": ["Bột mì", "Bơ lạt", "Xúc xích gà", "Phô mai"],
-                "base_allergens": ["Gluten", "Milk (Sữa)", "Mustard (Mù tạt)"],
+                "base_allergens": ["Gluten", "Milk/Dairy (Sữa)", "Mustard (Mù tạt)"],
                 "dietary_type": DietaryType.NON_VEGAN,
                 "dish": {
                     "name": "Pastry Xúc Xích Phô Mai (Ca Chiều)",
@@ -513,7 +520,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Phở Hòa Pasteur - Đa Kao",
         "description": "Thương hiệu phở truyền thống lâu đời với nước dùng hầm xương tủy bò 18 tiế",
         "address": "260C Pasteur, Phường Võ Thị Sáu, Quận 3, TP. Hồ Chí Minh",
-        "location": "POINT(106.6890 10.7895)",
+        "location": "SRID=4326;POINT(106.6890 10.7895)",
         "kyc_status": KycStatus.APPROVED,
         "avatar_url": "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?w=500",
         "rating_avg": Decimal("4.87"),
@@ -567,7 +574,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Hủ Tiếu Cả Cần - Hùng Vương Chợ Lớn",
         "description": "Hủ tiếu sườn tôm khô và bánh bao xá xíu nổi danh hơn nửa thế kỷ khu Chợ Lớ",
         "address": "110 Hùng Vương, Phường 9, Quận 5, TP. Hồ Chí Minh",
-        "location": "POINT(106.6698 10.7583)",
+        "location": "SRID=4326;POINT(106.6698 10.7583)",
         "kyc_status": KycStatus.APPROVED,
         "avatar_url": "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?w=500",
         "rating_avg": Decimal("4.90"),
@@ -618,7 +625,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Bánh Bao Thọ Phát - Nguyễn Tri Phương",
         "description": "Xưởng bánh bao, há cảo và xíu mại dimsum truyền thống người Hoa",
         "address": "78 Nguyễn Tri Phương, Phường 7, Quận 5, TP. Hồ Chí Minh",
-        "location": "POINT(106.6685 10.7547)",
+        "location": "SRID=4326;POINT(106.6685 10.7547)",
         "kyc_status": KycStatus.APPROVED,
         "avatar_url": "https://images.unsplash.com/photo-1563245372-f21724e3856d?w=500",
         "rating_avg": Decimal("4.85"),
@@ -632,7 +639,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
                 "original_price": Decimal("20000.00"),
                 "image_url": "https://images.unsplash.com/photo-1563245372-f21724e3856d?w=600",
                 "standard_ingredients": ["Bột mì", "Trứng muối", "Bơ sữa", "Sữa đặc"],
-                "base_allergens": ["Gluten", "Eggs (Trứng)", "Milk (Sữa)"],
+                "base_allergens": ["Gluten", "Eggs (Trứng)", "Milk/Dairy (Sữa)"],
                 "dietary_type": DietaryType.NON_VEGAN,
                 "dish": {
                     "name": "Bánh Bao Hoàng Kim (Hộp 4 Cái)",
@@ -663,7 +670,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Cơm Gà Đông Nguyên - Nguyễn Trãi",
         "description": "Quán cơm gà Hải Nam da giòn thịt ngọt nước sốt gừng tương đen nức danh Chợ",
         "address": "801 Nguyễn Trãi, Phường 14, Quận 5, TP. Hồ Chí Minh",
-        "location": "POINT(106.6575 10.7522)",
+        "location": "SRID=4326;POINT(106.6575 10.7522)",
         "kyc_status": KycStatus.APPROVED,
         "avatar_url": "https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?w=500",
         "rating_avg": Decimal("4.89"),
@@ -714,7 +721,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Dimsum Tiến Phát - Ký Hòa",
         "description": "Điểm tâm sáng và trưa kiểu Quảng Đông truyền thống chuẩn vị người Hoa",
         "address": "18 Ký Hòa, Phường 11, Quận 5, TP. Hồ Chí Minh",
-        "location": "POINT(106.6621 10.7538)",
+        "location": "SRID=4326;POINT(106.6621 10.7538)",
         "kyc_status": KycStatus.APPROVED,
         "avatar_url": "https://images.unsplash.com/photo-1563245372-f21724e3856d?w=500",
         "rating_avg": Decimal("4.87"),
@@ -759,7 +766,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Trà Sữa Tiên Hưởng - Trần Hưng Đạo",
         "description": "Thương hiệu trà sữa lá trà tươi tự nhiên Đài Loan thanh mát tại Quận 5",
         "address": "940 Trần Hưng Đạo, Phường 7, Quận 5, TP. Hồ Chí Minh",
-        "location": "POINT(106.6712 10.7541)",
+        "location": "SRID=4326;POINT(106.6712 10.7541)",
         "kyc_status": KycStatus.APPROVED,
         "avatar_url": "https://images.unsplash.com/photo-1556881286-fc6915169721?w=500",
         "rating_avg": Decimal("4.75"),
@@ -778,7 +785,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
                     "Trân châu hoàng kim",
                     "Mật ong",
                 ],
-                "base_allergens": ["Milk (Sữa)"],
+                "base_allergens": ["Milk/Dairy (Sữa)"],
                 "dietary_type": DietaryType.VEGETARIAN,
                 "dish": {
                     "name": "Trà Sữa Oolong (Ca Tối)",
@@ -791,7 +798,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
                     "remaining_quantity": 6,
                     "allergens": [
                         {
-                            "allergen": "Milk (Sữa)",
+                            "allergen": "Milk/Dairy (Sữa)",
                             "risk_level": "MEDIUM",
                             "source": "EXPLICIT",
                             "reason": "Sữa béo",
@@ -809,7 +816,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Quán Cơm Chay Bát Nhã - An Dương Vương",
         "description": "Cơm chay bình dân bổ dưỡng phục vụ sinh viên và người dân lao động Quận 5",
         "address": "218 An Dương Vương, Phường 4, Quận 5, TP. Hồ Chí Minh",
-        "location": "POINT(106.6792 10.7578)",
+        "location": "SRID=4326;POINT(106.6792 10.7578)",
         "kyc_status": KycStatus.APPROVED,
         "avatar_url": "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=500",
         "rating_avg": Decimal("4.91"),
@@ -854,7 +861,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Quán Chè Hà Ký - Châu Văn Liêm",
         "description": "Thiên đường chè Hoa truyền thống với quy linh cao, chè mè đen, chè hạt sen",
         "address": "138 Châu Văn Liêm, Phường 11, Quận 5, TP. Hồ Chí Minh",
-        "location": "POINT(106.6582 10.7511)",
+        "location": "SRID=4326;POINT(106.6582 10.7511)",
         "kyc_status": KycStatus.APPROVED,
         "avatar_url": "https://images.unsplash.com/photo-1555507036-ab1f4038808a?w=500",
         "rating_avg": Decimal("4.84"),
@@ -902,7 +909,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Cơm Tấm Sinh Viên A Khang - KTX Khu B",
         "description": "Quán cơm quen thuộc của hàng vạn sinh viên Làng Đại Học, đĩa cơm đầy ắp gi",
         "address": "Đường Vành Đai ĐHQG, Phường Đông Hòa, TP. Dĩ An / Thủ Đức",
-        "location": "POINT(106.8042 10.8785)",
+        "location": "SRID=4326;POINT(106.8042 10.8785)",
         "kyc_status": KycStatus.APPROVED,
         "avatar_url": "https://images.unsplash.com/photo-1544025162-d76694265947?w=500",
         "rating_avg": Decimal("4.80"),
@@ -947,7 +954,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Bún Bò Huế O Mai - Nhà Văn Hóa Sinh Viên",
         "description": "Tô bún bò Huế thơm mùi mắm ruốc nồng nàn, sợi bún to, chả cua giòn ngọt",
         "address": "Quảng trường Sáng Tạo, Làng Đại Học, TP. Thủ Đức, TP. Hồ Chí Minh",
-        "location": "POINT(106.8028 10.8752)",
+        "location": "SRID=4326;POINT(106.8028 10.8752)",
         "kyc_status": KycStatus.APPROVED,
         "avatar_url": "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?w=500",
         "rating_avg": Decimal("4.76"),
@@ -998,7 +1005,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Bánh Mì Má Hải - Ngã Tư ĐH Quốc Tế",
         "description": "Ổ bánh mì chả cá chiên tại chỗ giòn rụm với nước sốt ớt tỏi trứ danh sinh",
         "address": "Đường Nguyễn Du, Khu phố 6, Linh Trung, TP. Thủ Đức, TP. Hồ Chí Minh",
-        "location": "POINT(106.7995 10.8732)",
+        "location": "SRID=4326;POINT(106.7995 10.8732)",
         "kyc_status": KycStatus.APPROVED,
         "avatar_url": "https://images.unsplash.com/photo-1509440159596-0249088772ff?w=500",
         "rating_avg": Decimal("4.86"),
@@ -1049,7 +1056,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Trà Sữa Bobapop - Kiot Làng Đại Học",
         "description": "Thương hiệu trà sữa Đài Loan được thế hệ sinh viên ĐHQG đặc biệt yêu thích",
         "address": "Kiot 12 Đường A1, Khu Đô Thị ĐHQG, TP. Thủ Đức, TP. Hồ Chí Minh",
-        "location": "POINT(106.8055 10.8803)",
+        "location": "SRID=4326;POINT(106.8055 10.8803)",
         "kyc_status": KycStatus.APPROVED,
         "avatar_url": "https://images.unsplash.com/photo-1556881286-fc6915169721?w=500",
         "rating_avg": Decimal("4.72"),
@@ -1068,7 +1075,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
                     "Trân châu đường đen",
                     "Đường mía",
                 ],
-                "base_allergens": ["Milk (Sữa)"],
+                "base_allergens": ["Milk/Dairy (Sữa)"],
                 "dietary_type": DietaryType.VEGETARIAN,
                 "dish": {
                     "name": "Trà Sữa Trân Châu (Giải Cứu Ca Tối)",
@@ -1081,7 +1088,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
                     "remaining_quantity": 6,
                     "allergens": [
                         {
-                            "allergen": "Milk (Sữa)",
+                            "allergen": "Milk/Dairy (Sữa)",
                             "risk_level": "MEDIUM",
                             "source": "EXPLICIT",
                             "reason": "Sữa bột nguyên kem",
@@ -1099,7 +1106,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Cơm Chay Bình An - Cổng Sau ĐH KHTN Linh Trung",
         "description": "Cơm chay sinh viên thơm ngon ấm áp bên hông trường Đại học Khoa học Tự nhi",
         "address": "Đường số 8, Phường Linh Trung, TP. Thủ Đức, TP. Hồ Chí Minh",
-        "location": "POINT(106.7971 10.8698)",
+        "location": "SRID=4326;POINT(106.7971 10.8698)",
         "kyc_status": KycStatus.APPROVED,
         "avatar_url": "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=500",
         "rating_avg": Decimal("4.93"),
@@ -1146,7 +1153,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Quán Nướng Bờ Kè Trường Sa (Chờ Duyệt KYC)",
         "description": "Quán nướng bia hơi bình dân mới nộp hồ sơ xin tham gia nền tảng EcoBite",
         "address": "120 Trường Sa, Phường 17, Quận Bình Thạnh, TP. Hồ Chí Minh",
-        "location": "POINT(106.7021 10.7915)",
+        "location": "SRID=4326;POINT(106.7021 10.7915)",
         "kyc_status": KycStatus.PENDING,
         "kyc_license_url": "https://ecobite.vn/static/kyc/license_boke_pending.pdf",
         "avatar_url": "https://images.unsplash.com/photo-1544025162-d76694265947?w=500",
@@ -1162,7 +1169,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Tiệm Nước Ép Trái Cây Nguyên Chất (Chờ Duyệt KYC)",
         "description": "Chuyên các dòng nước ép trái cây tươi nguyên chất không đường",
         "address": "45 Tô Hiến Thành, Phường 13, Quận 10, TP. Hồ Chí Minh",
-        "location": "POINT(106.6665 10.7780)",
+        "location": "SRID=4326;POINT(106.6665 10.7780)",
         "kyc_status": KycStatus.PENDING,
         "kyc_license_url": "https://ecobite.vn/static/kyc/license_nuocep_pending.pdf",
         "avatar_url": "https://images.unsplash.com/photo-1556881286-fc6915169721?w=500",
@@ -1178,7 +1185,7 @@ STORE_SEEDS_DATA: list[dict[str, Any]] = [
         "name": "Tiệm Cơm Văn Phòng Hẻm Cũ (Bị Từ Chối KYC)",
         "description": "Cơ sở nộp giấy phép ATVSTP hết hiệu lực, bị quản trị viên từ chối cấp phép",
         "address": "15/4 Cách Mạng Tháng 8, Phường Bến Thành, Quận 1, TP. Hồ Chí Minh",
-        "location": "POINT(106.6908 10.7712)",
+        "location": "SRID=4326;POINT(106.6908 10.7712)",
         "kyc_status": KycStatus.REJECTED,
         "kyc_reject_reason": (
             "Giấy chứng nhận cơ sở đủ điều kiện ATVSTP đã hết hạn hiệu lực từ ngày 15/09/2026. "
@@ -1218,6 +1225,7 @@ async def seed_data() -> None:
         print("🚀 Starting EcoBite comprehensive sample data seeding...")
         hashed_pw = hash_password(DEFAULT_PASSWORD)
         now = datetime.now(UTC)
+        now_vn = now_vietnam()
 
         # ======================================================================
         # 1. USERS & PREFERENCES (Admin, Consumers)
@@ -1269,19 +1277,19 @@ async def seed_data() -> None:
         db.add_all([admin, consumer_1, consumer_2, consumer_3])
         await db.flush()
 
-        # Hồ sơ khẩu vị & Dị ứng (Guardrail #7: Bộ lọc SQL cứng)
+        # Hồ sơ khẩu vị & Dị ứng (Guardrail #7: Bộ lọc SQL cứng — mã chuẩn EU FIC)
         pref_an = UserPreference(
             user=consumer_1,
             preferred_categories=["RICE", "NOODLES"],
             dietary_preference=DietaryPreference.NONE,
-            excluded_allergens=["Đậu phộng", "Peanuts (Đậu phộng)"],
+            excluded_allergens=["PEANUTS"],
             max_budget=Decimal("45000.00"),
         )
         pref_bich = UserPreference(
             user=consumer_2,
             preferred_categories=["BAKERY", "VEGETARIAN"],
             dietary_preference=DietaryPreference.VEGETARIAN,
-            excluded_allergens=["Hải sản", "Milk (Sữa)"],
+            excluded_allergens=["CRUSTACEANS", "MOLLUSCS", "FISH", "MILK"],
             max_budget=Decimal("35000.00"),
         )
         pref_huy = UserPreference(
@@ -1355,9 +1363,7 @@ async def seed_data() -> None:
                 d_info = m_data.get("dish")
                 if d_info:
                     p_end = d_info["pickup_end_time"]
-                    dt_rush = datetime.combine(datetime.today().date(), p_end) - timedelta(
-                        minutes=45
-                    )
+                    dt_rush = datetime.combine(now_vn.date(), p_end) - timedelta(minutes=45)
                     dish = Dish(
                         store=store,
                         menu_item=menu_item,
@@ -1472,6 +1478,18 @@ async def seed_data() -> None:
                 sample_dish,
             )
 
+            sample_deadline_vn = datetime.combine(
+                now_vn.date(), sample_dish.pickup_end_time, tzinfo=VIETNAM_TZ
+            )
+            if sample_deadline_vn <= now_vn:
+                sample_deadline_vn += timedelta(days=1)
+
+            veg_deadline_vn = datetime.combine(
+                now_vn.date(), veg_dish.pickup_end_time, tzinfo=VIETNAM_TZ
+            )
+            if veg_deadline_vn <= now_vn:
+                veg_deadline_vn += timedelta(days=1)
+
             # Đơn CONFIRMED + QRToken chưa dùng để demo quét QR tại quán
             order_1 = Order(
                 order_code="EB-20261102-0001",
@@ -1484,12 +1502,12 @@ async def seed_data() -> None:
                 payment_method=PaymentMethod.VNPAY,
                 payment_status=PaymentStatus.PAID,
                 status=OrderStatus.CONFIRMED,
-                pickup_deadline=datetime.combine(now.date(), sample_dish.pickup_end_time),
+                pickup_deadline=sample_deadline_vn.astimezone(UTC),
                 vnpay_pay_date=now - timedelta(minutes=25),
                 vnpay_transaction_no="14567890",
                 vnpay_bank_code="NCB",
                 co2_saved_kg=Decimal("2.50"),
-                green_points_earned=50,
+                green_points_earned=25,
             )
             # Đơn VNPAY đang chờ thanh toán (PENDING) để demo nút thanh toán lại & khóa QR ở /orders
             order_vnpay_pending_an = Order(
@@ -1503,9 +1521,9 @@ async def seed_data() -> None:
                 payment_method=PaymentMethod.VNPAY,
                 payment_status=PaymentStatus.PENDING,
                 status=OrderStatus.CONFIRMED,
-                pickup_deadline=datetime.combine(now.date(), sample_dish.pickup_end_time),
+                pickup_deadline=sample_deadline_vn.astimezone(UTC),
                 co2_saved_kg=Decimal("2.50"),
-                green_points_earned=50,
+                green_points_earned=25,
             )
             # Đơn COD chờ nhận của Bích (demo quét QR chuyển COD -> PAID & cộng điểm)
             order_cod_confirmed_bich = Order(
@@ -1519,9 +1537,9 @@ async def seed_data() -> None:
                 payment_method=PaymentMethod.COD,
                 payment_status=PaymentStatus.PENDING,
                 status=OrderStatus.CONFIRMED,
-                pickup_deadline=datetime.combine(now.date(), veg_dish.pickup_end_time),
+                pickup_deadline=veg_deadline_vn.astimezone(UTC),
                 co2_saved_kg=Decimal("2.50"),
-                green_points_earned=50,
+                green_points_earned=25,
             )
             # Đơn COMPLETED của An để gắn Verified Review & thống kê CO2/suất cứu thật
             order_completed_an = Order(
@@ -1613,20 +1631,38 @@ async def seed_data() -> None:
             )
             await db.flush()
 
-            # Dynamic QR Token (HMAC-SHA256 signature) cho các đơn đang chờ lấy hợp lệ
+            # Dynamic QR Token (real HMAC-SHA256 + SHA-256 hash) cho các đơn đang chờ lấy hợp lệ
+            qr_ttl = timedelta(minutes=settings.QR_TOKEN_VALIDITY_MINUTES)
+            qr_1_expires = min(order_1.pickup_deadline, now + qr_ttl)
+            qr_1_nonce = "sample-cryptographic-nonce-123456"
+            qr_1_sig = _compute_hmac_signature(
+                order_id=order_1.id,
+                user_id=consumer_1.id,
+                nonce=qr_1_nonce,
+                expires_at_raw=_format_utc_iso(qr_1_expires),
+            )
             qr_token = QRToken(
                 order=order_1,
-                token_hash="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                nonce="sample-cryptographic-nonce-123456",
+                token_hash=_hash_signature(qr_1_sig),
+                nonce=qr_1_nonce,
                 is_used=False,
-                expires_at=now + timedelta(hours=2),
+                expires_at=qr_1_expires,
+            )
+
+            qr_bich_expires = min(order_cod_confirmed_bich.pickup_deadline, now + qr_ttl)
+            qr_bich_nonce = "sample-cryptographic-nonce-bich-02"
+            qr_bich_sig = _compute_hmac_signature(
+                order_id=order_cod_confirmed_bich.id,
+                user_id=consumer_2.id,
+                nonce=qr_bich_nonce,
+                expires_at_raw=_format_utc_iso(qr_bich_expires),
             )
             qr_token_bich = QRToken(
                 order=order_cod_confirmed_bich,
-                token_hash="7d865e959b2466918c9863afca942d0fb89d7c9ac0c99bafc3749504ded97730",
-                nonce="sample-cryptographic-nonce-bich-02",
+                token_hash=_hash_signature(qr_bich_sig),
+                nonce=qr_bich_nonce,
                 is_used=False,
-                expires_at=now + timedelta(hours=2),
+                expires_at=qr_bich_expires,
             )
             db.add_all([qr_token, qr_token_bich])
 

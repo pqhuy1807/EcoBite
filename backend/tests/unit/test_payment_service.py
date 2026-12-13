@@ -315,8 +315,10 @@ class TestPaymentServiceIPNProcessing:
 
         # Mock order that is already paid
         mock_order = MagicMock(spec=Order)
+        mock_order.id = uuid.uuid4()
         mock_order.total_amount = Decimal("10000.00")
         mock_order.order_code = "EB20261118"
+        mock_order.payment_method = PaymentMethod.VNPAY
         mock_order.payment_status = PaymentStatus.PAID
         mock_order.status = OrderStatus.CONFIRMED
         service.orders.get_by_order_code = AsyncMock(return_value=mock_order)
@@ -347,8 +349,8 @@ class TestPaymentServiceIPNProcessing:
 
         assert result["RspCode"] == "02"
         assert "Transaction already processed" in result["Message"]
-        # Stock should NOT be restored for an already-paid order
-        mock_payment_repo.create_transaction.assert_called_once()
+        # Must NOT create a duplicate PaymentTransaction row for an already-paid order
+        mock_payment_repo.create_transaction.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_process_vnpay_ipn_failed_payment_rollback(self) -> None:
@@ -361,11 +363,13 @@ class TestPaymentServiceIPNProcessing:
 
         # Mock order
         mock_order = MagicMock(spec=Order)
+        mock_order.id = uuid.uuid4()
         mock_order.total_amount = Decimal("10000.00")
         mock_order.order_code = "EB20261118"
         mock_order.dish_id = uuid.uuid4()
         mock_order.quantity = 5
         mock_order.status = OrderStatus.CONFIRMED
+        mock_order.payment_method = PaymentMethod.VNPAY
         mock_order.payment_status = PaymentStatus.PENDING
         service.orders.get_by_order_code = AsyncMock(return_value=mock_order)
 
@@ -430,8 +434,12 @@ class TestPaymentServiceIdempotency:
 
         # Mock order with matching amount
         mock_order = MagicMock(spec=Order)
+        mock_order.id = uuid.uuid4()
         mock_order.total_amount = Decimal("10000.00")
         mock_order.order_code = "EB20261118"
+        mock_order.payment_method = PaymentMethod.VNPAY
+        mock_order.payment_status = PaymentStatus.PENDING
+        mock_order.status = OrderStatus.CONFIRMED
         service.orders.get_by_order_code = AsyncMock(return_value=mock_order)
 
         # Mock payment repo: no existing/verified transaction
@@ -503,15 +511,14 @@ class TestPaymentServiceIdempotency:
 
     @pytest.mark.asyncio
     @patch("app.services.payment_service.distributed_lock")
-    async def test_process_vnpay_ipn_lock_not_acquired_returns_00(
+    async def test_process_vnpay_ipn_lock_not_acquired_in_progress_returns_99(
         self,
         mock_distributed_lock: MagicMock,
     ) -> None:
-        """Test that when the lock is not acquired, IPN returns 00 (avoid racing)."""
+        """When lock is held by another worker and tx is not yet verified, return 99 (retry)."""
         mock_db = AsyncMock()
         service = PaymentService(mock_db)
 
-        # Lock NOT acquired
         lock_context = MagicMock()
         lock_context.__aenter__ = AsyncMock(return_value=False)
         lock_context.__aexit__ = AsyncMock(return_value=None)
@@ -541,10 +548,53 @@ class TestPaymentServiceIdempotency:
 
             result = await service.process_vnpay_ipn(params)
 
-        # When lock not acquired, return 00 to tell VNPay not to retry
-        assert result["RspCode"] == "00"
-        assert "Success" in result["Message"]
-        # No side effects should occur while another worker is processing
+        assert result["RspCode"] == "99"
+        assert "retry" in result["Message"].lower()
+        mock_payment_repo.create_transaction.assert_not_called()
+
+    @pytest.mark.asyncio
+    @patch("app.services.payment_service.distributed_lock")
+    async def test_process_vnpay_ipn_lock_not_acquired_already_verified_returns_02(
+        self,
+        mock_distributed_lock: MagicMock,
+    ) -> None:
+        """When lock is held but a verified transaction already exists, return 02."""
+        mock_db = AsyncMock()
+        service = PaymentService(mock_db)
+
+        lock_context = MagicMock()
+        lock_context.__aenter__ = AsyncMock(return_value=False)
+        lock_context.__aexit__ = AsyncMock(return_value=None)
+        mock_distributed_lock.return_value = lock_context
+
+        mock_order = MagicMock(spec=Order)
+        mock_order.total_amount = Decimal("10000.00")
+        mock_order.order_code = "EB20261118"
+        service.orders.get_by_order_code = AsyncMock(return_value=mock_order)
+
+        mock_payment_repo = MagicMock()
+        mock_payment_repo.get_by_txn_ref = AsyncMock(return_value=None)
+        mock_payment_repo.get_verified_by_txn_ref = AsyncMock(
+            return_value=MagicMock(is_verified=True)
+        )
+        mock_payment_repo.create_transaction = AsyncMock(return_value=MagicMock())
+        service.payments = mock_payment_repo
+
+        params = {
+            "vnp_TxnRef": "EB20261118",
+            "vnp_Amount": "1000000",
+            "vnp_ResponseCode": "00",
+        }
+        with (
+            patch("app.services.payment_service.settings.VNP_HASH_SECRET", "test_secret"),
+            patch("app.services.payment_service.is_redis_degraded", return_value=False),
+        ):
+            params["vnp_SecureHash"] = service._generate_vnpay_hash(params)
+
+            result = await service.process_vnpay_ipn(params)
+
+        assert result["RspCode"] == "02"
+        assert "Transaction already processed" in result["Message"]
         mock_payment_repo.create_transaction.assert_not_called()
 
 

@@ -4,6 +4,8 @@ import uuid
 
 from geoalchemy2.shape import from_shape
 from shapely.geometry import Point
+from sqlalchemy import insert
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.store import KycStatus, Store
@@ -168,3 +170,66 @@ def test_haversine_distance_in_dimensional_meters() -> None:
         106.7015,  # Điểm cách ~180-220m về phía nam
     )
     assert 100.0 < distance < 300.0
+
+
+def test_format_point_wkt_and_pg_sql_compilation() -> None:
+    """[C1] PostGIS INSERT & list_nearby_stores dùng EWKT SRID=4326, Geography(4326) & APPROVED."""
+    ewkt = store_repo.format_point_wkt(106.700806, 10.776889)
+    assert ewkt == "SRID=4326;POINT(106.700806 10.776889)"
+
+    pg_dialect = postgresql.dialect()
+    insert_stmt = insert(Store).values(
+        owner_id=uuid.uuid4(),
+        name="PG Test Store",
+        address="123 Le Loi",
+        location=ewkt,
+        kyc_status=KycStatus.PENDING,
+    )
+    compiled_insert = insert_stmt.compile(dialect=pg_dialect)
+    assert "INSERT INTO stores" in str(compiled_insert)
+    assert "ST_GeomFromEWKT" in str(compiled_insert)
+    assert compiled_insert.params["location"] == "SRID=4326;POINT(106.700806 10.776889)"
+
+    nearby_stmt = store_repo.build_nearby_stores_pg_stmt(
+        lat=10.776889,
+        lng=106.700806,
+        max_distance_m=3000.0,
+    )
+    compiled_nearby = str(
+        nearby_stmt.compile(dialect=pg_dialect, compile_kwargs={"literal_binds": True})
+    )
+    assert "geography(GEOMETRY,4326)" in compiled_nearby
+    assert "kyc_status = 'APPROVED'" in compiled_nearby
+
+
+async def test_get_store_by_owner_id_handles_multiple_stores(db_session: AsyncSession) -> None:
+    """[H6] Multi-store partner không bị MultipleResultsFound khi gọi get_store_by_owner_id."""
+    owner = await _create_partner(db_session, "multi-store")
+    s1 = await store_repo.create_store(
+        db_session,
+        owner_id=owner.id,
+        name="Chi nhánh 1",
+        description=None,
+        address="1 Lê Lợi, Q.1",
+        phone=None,
+        avatar_url=None,
+        kyc_license_url=None,
+        latitude=10.77,
+        longitude=106.70,
+    )
+    s2 = await store_repo.create_store(
+        db_session,
+        owner_id=owner.id,
+        name="Chi nhánh 2",
+        description=None,
+        address="2 Lê Lợi, Q.1",
+        phone=None,
+        avatar_url=None,
+        kyc_license_url=None,
+        latitude=10.78,
+        longitude=106.71,
+    )
+
+    found = await store_repo.get_store_by_owner_id(db_session, owner.id)
+    assert found is not None
+    assert found.id in {s1.id, s2.id}

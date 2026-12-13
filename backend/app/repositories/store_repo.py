@@ -3,10 +3,11 @@
 import math
 import re
 import uuid
+from decimal import Decimal
 
 from geoalchemy2 import Geography
 from geoalchemy2.functions import ST_Distance, ST_DWithin
-from sqlalchemy import cast, func, select
+from sqlalchemy import Select, cast, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -19,8 +20,8 @@ _POINT_WKT_RE = re.compile(
 
 
 def format_point_wkt(longitude: float, latitude: float) -> str:
-    """Format WGS84 coordinates into standard WKT POINT(longitude latitude)."""
-    return f"POINT({longitude} {latitude})"
+    """Format WGS84 coordinates into standard EWKT SRID=4326;POINT(longitude latitude)."""
+    return f"SRID=4326;POINT({longitude} {latitude})"
 
 
 def parse_point_wkt(location: object) -> tuple[float, float]:
@@ -92,16 +93,48 @@ async def create_store(
     return store
 
 
+async def update_rejected_store_for_resubmit(
+    db: AsyncSession,
+    store: Store,
+    *,
+    name: str,
+    description: str | None,
+    address: str,
+    phone: str | None,
+    avatar_url: str | None,
+    kyc_license_url: str | None,
+    latitude: float,
+    longitude: float,
+) -> Store:
+    """Update an existing REJECTED store record in-place and move it back to PENDING."""
+    store.name = name
+    store.description = description
+    store.address = address
+    store.phone = phone
+    store.avatar_url = avatar_url
+    store.kyc_license_url = kyc_license_url
+    store.location = format_point_wkt(longitude=longitude, latitude=latitude)
+    store.kyc_status = KycStatus.PENDING
+    store.kyc_reject_reason = None
+    await db.commit()
+    await db.refresh(store)
+    return store
+
+
 async def get_store_by_id(db: AsyncSession, store_id: uuid.UUID) -> Store | None:
     """Retrieve a store by primary key UUID, or None when missing."""
     return await db.get(Store, store_id)
 
 
 async def get_store_by_owner_id(db: AsyncSession, owner_id: uuid.UUID) -> Store | None:
-    """Retrieve a store owned by owner_id, or None when missing."""
-    stmt = select(Store).where(Store.owner_id == owner_id)
+    """Retrieve the newest store owned by owner_id, or None when missing."""
+    stmt = (
+        select(Store)
+        .where(Store.owner_id == owner_id)
+        .order_by(Store.created_at.desc(), Store.id.desc())
+    )
     result = await db.execute(stmt)
-    return result.scalar_one_or_none()
+    return result.scalars().first()
 
 
 async def get_pending_stores(db: AsyncSession) -> list[Store]:
@@ -119,13 +152,46 @@ async def update_store_status(
     *,
     kyc_status: KycStatus,
     reject_reason: str | None = None,
+    commit: bool = True,
 ) -> Store:
     """Update a store's KYC verification status and rejection reason."""
     store.kyc_status = kyc_status
     store.kyc_reject_reason = reject_reason if kyc_status == KycStatus.REJECTED else None
-    await db.commit()
-    await db.refresh(store)
+    if commit:
+        await db.commit()
+        await db.refresh(store)
+    else:
+        await db.flush()
     return store
+
+
+async def atomic_add_co2(
+    db: AsyncSession,
+    store_id: uuid.UUID,
+    co2_kg: Decimal,
+    *,
+    commit: bool = False,
+) -> None:
+    """Atomically accumulate CO2 saved on a store to prevent lost updates under concurrency."""
+    if co2_kg <= Decimal("0"):
+        return
+    stmt = (
+        update(Store)
+        .where(Store.id == store_id)
+        .values(
+            total_co2_saved_kg=func.coalesce(Store.total_co2_saved_kg, Decimal("0.00")) + co2_kg
+        )
+        .execution_options(synchronize_session=False)
+    )
+    await db.execute(stmt)
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
+
+    cached_store = await db.get(Store, store_id)
+    if cached_store is not None:
+        await db.refresh(cached_store)
 
 
 async def list_stores(db: AsyncSession) -> list[Store]:
@@ -137,13 +203,38 @@ async def list_stores(db: AsyncSession) -> list[Store]:
     return list(result.scalars().all())
 
 
+def build_nearby_stores_pg_stmt(
+    lat: float,
+    lng: float,
+    max_distance_m: float,
+) -> Select[tuple[Store, float]]:
+    """Build PostGIS spatial query for approved stores within max_distance_m."""
+    user_geo = cast(
+        func.ST_SetSRID(func.ST_MakePoint(lng, lat), 4326),
+        Geography(srid=4326),
+    )
+    store_geo = cast(Store.location, Geography(srid=4326))
+    dist_expr = ST_Distance(store_geo, user_geo).label("distance_meters")
+
+    return (
+        select(Store, dist_expr)
+        .where(
+            Store.kyc_status == KycStatus.APPROVED,
+            ST_DWithin(store_geo, user_geo, max_distance_m),
+        )
+        .options(selectinload(Store.dishes))
+        .order_by(dist_expr)
+        .execution_options(populate_existing=True)
+    )
+
+
 async def list_nearby_stores(
     db: AsyncSession,
     lat: float,
     lng: float,
     radius_km: float = 3.0,
 ) -> list[tuple[Store, float]]:
-    """List stores within radius_km, returning pairs of (Store, distance_meters).
+    """List APPROVED stores within radius_km, returning pairs of (Store, distance_meters).
 
     Uses PostGIS ST_DWithin and ST_Distance on PostgreSQL (Guardrail #2) for sub-100ms spatial
     queries leveraging the spatial GIST index.
@@ -154,27 +245,19 @@ async def list_nearby_stores(
     dialect_name = bind.dialect.name if bind is not None else ""
 
     if dialect_name == "postgresql":
-        user_geo = cast(
-            func.ST_SetSRID(func.ST_MakePoint(lng, lat), 4326),
-            Geography,
-        )
-        store_geo = cast(Store.location, Geography)
-        dist_expr = ST_Distance(store_geo, user_geo).label("distance_meters")
-
-        stmt = (
-            select(Store, dist_expr)
-            .where(
-                ST_DWithin(store_geo, user_geo, max_distance_m),
-            )
-            .options(selectinload(Store.dishes))
-            .order_by(dist_expr)
-            .execution_options(populate_existing=True)
-        )
+        stmt = build_nearby_stores_pg_stmt(lat=lat, lng=lng, max_distance_m=max_distance_m)
         result = await db.execute(stmt)
         return [(row[0], float(row[1])) for row in result.all()]
 
-    # SQLite fallback for in-memory integration testing
-    stores = await list_stores(db)
+    # SQLite fallback for in-memory integration testing (approved stores only)
+    sqlite_stmt = (
+        select(Store)
+        .where(Store.kyc_status == KycStatus.APPROVED)
+        .options(selectinload(Store.dishes))
+        .execution_options(populate_existing=True)
+    )
+    sqlite_result = await db.execute(sqlite_stmt)
+    stores = list(sqlite_result.scalars().all())
     nearby_list: list[tuple[Store, float]] = []
     for store in stores:
         store_lat, store_lng = parse_point_wkt(store.location)

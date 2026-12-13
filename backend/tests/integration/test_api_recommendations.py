@@ -509,3 +509,97 @@ async def test_no_500_under_any_ai_fault(
             403,
             422,
         ), f"{method} {path} unexpected {resp.status_code}"
+
+
+@pytest.mark.asyncio
+async def test_personalized_respects_dietary_preference_and_max_budget(
+    client: AsyncClient,
+    consumer: dict[str, object],
+    db_session: Any,
+) -> None:
+    """GET /recommendations/personalized enforces dietary_preference in SQL and max_budget."""
+    from app.models.user import DietaryPreference, User
+
+    owner = User(
+        email=f"owner-{uuid4().hex[:8]}@ecobite.vn",
+        hashed_password="not-used",
+        full_name="Owner",
+        role=UserRole.STORE_PARTNER,
+    )
+    db_session.add(owner)
+    await db_session.flush()
+    store = Store(
+        owner_id=owner.id,
+        name="Chay Store",
+        address="123 Nguyen Hue",
+        location=format_point_wkt(longitude=106.70, latitude=10.77),
+        kyc_status=KycStatus.APPROVED,
+    )
+    db_session.add(store)
+    await db_session.flush()
+
+    dishes = [
+        Dish(
+            store_id=store.id,
+            name="Com chay hop tui tien",
+            category=ItemCategory.RICE,
+            original_price=Decimal("40000"),
+            rescue_price=Decimal("20000"),
+            override_discounted_price=Decimal("20000"),
+            pickup_start_time=time(10, 0),
+            pickup_end_time=time(23, 59),
+            total_quantity=5,
+            remaining_quantity=5,
+            status=DishStatus.ACTIVE,
+            allergens=[],
+            dietary_type=DietaryType.VEGAN,
+        ),
+        Dish(
+            store_id=store.id,
+            name="Com chay vuot ngan sach",
+            category=ItemCategory.RICE,
+            original_price=Decimal("90000"),
+            rescue_price=Decimal("45000"),
+            override_discounted_price=Decimal("60000"),
+            pickup_start_time=time(10, 0),
+            pickup_end_time=time(23, 59),
+            total_quantity=5,
+            remaining_quantity=5,
+            status=DishStatus.ACTIVE,
+            allergens=[],
+            dietary_type=DietaryType.VEGAN,
+        ),
+        Dish(
+            store_id=store.id,
+            name="Com suon man re",
+            category=ItemCategory.RICE,
+            original_price=Decimal("30000"),
+            rescue_price=Decimal("15000"),
+            override_discounted_price=Decimal("15000"),
+            pickup_start_time=time(10, 0),
+            pickup_end_time=time(23, 59),
+            total_quantity=5,
+            remaining_quantity=5,
+            status=DishStatus.ACTIVE,
+            allergens=[],
+            dietary_type=DietaryType.NON_VEGAN,
+        ),
+    ]
+    db_session.add_all(dishes)
+    await db_session.commit()
+
+    await preference_repo.create_or_update(
+        db_session,
+        consumer["user"].id,
+        dietary_preference=DietaryPreference.VEGAN,
+        max_budget=Decimal("30000"),
+    )
+
+    resp = await client.get(
+        "/api/v1/recommendations/personalized",
+        headers=consumer["headers"],
+        params={"lat": 10.77, "lng": 106.70, "radius_km": 3, "top_k": 10},
+    )
+    assert resp.status_code == 200, resp.text
+    names = [item["name"] for item in resp.json()["items"]]
+    assert names == ["Com chay hop tui tien"]

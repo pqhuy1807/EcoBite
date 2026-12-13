@@ -104,7 +104,10 @@ class GamificationService:
         """Atomically redeem a voucher: validate, deduct points, write ledger, issue voucher."""
         resolved_now = _as_utc(now) if now is not None else datetime.now(UTC)
 
-        async with distributed_lock(f"lock:green_points:user:{user_id}"):
+        async with distributed_lock(
+            f"lock:green_points:user:{user_id}",
+            blocking_timeout_seconds=2.0,
+        ):
             voucher = await self.repo.get_voucher_by_id(voucher_id)
             if voucher is None:
                 raise HTTPException(

@@ -37,7 +37,7 @@ async def login(
     request: Request,
     db: DBSession,
 ) -> Token:
-    """Exchange credentials for bearer access & refresh tokens."""
+    """Exchange credentials for bearer access & refresh tokens (blocks inactive users with 403)."""
     content_type = request.headers.get("content-type", "")
     email: str | None = None
     password: str | None = None
