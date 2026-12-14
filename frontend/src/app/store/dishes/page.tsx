@@ -32,7 +32,7 @@ import type {
     SurplusDishResponse,
 } from '@/types/api';
 
-const PARTNER_ROLES = ['STORE_PARTNER', 'ADMIN'];
+const PARTNER_ROLES = ['STORE_PARTNER'];
 
 function StoreSurplusDishesContent() {
     const [store, setStore] = useState<StoreDetailResponse | null>(null);

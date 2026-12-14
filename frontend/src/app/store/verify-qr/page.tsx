@@ -26,7 +26,7 @@ import { orderService } from '@/services/order.service';
 import { storeService } from '@/services/store.service';
 import type { OrderStatus, PaymentStatus, QRVerificationResponse } from '@/types/api';
 
-const PARTNER_ROLES = ['STORE_PARTNER', 'ADMIN'];
+const PARTNER_ROLES = ['STORE_PARTNER'];
 
 type StoreOrderTab = 'ALL' | 'PENDING_PICKUP' | 'COMPLETED';
 

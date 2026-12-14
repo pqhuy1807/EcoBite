@@ -87,7 +87,7 @@ Every canonical `value` MUST match `EUAllergen` in `backend/app/schemas/nlp.py` 
 | `DietaryPreference` | — | `'NONE' \| 'VEGAN' \| 'VEGETARIAN'` | Matches `app.models.user.DietaryPreference`. |
 | `UserPreferenceResponse` | `id` | `string` | UUID. |
 | | `user_id` | `string` | Authenticated `CONSUMER` UUID. |
-| | `preferred_categories` | `Array<FoodCategory \| string>` | Subset of `['RICE', 'NOODLES', 'BAKERY', 'VEGETARIAN', 'DRINKS', 'OTHER']`. |
+| | `preferred_categories` | `Array<FoodCategory \| string>` | Subset of `['RICE', 'NOODLES', 'BAKERY', 'BEVERAGE', 'VEGETARIAN', 'OTHER']`. |
 | | `dietary_preference` | `DietaryPreference` | Default `'NONE'`. |
 | | `excluded_allergens` | `string[]` | Canonical 14 EU FIC strings enforced as Layer 1 SQL Hard Filter. |
 | | `max_budget` | `number \| string \| null` | Nullable; `>= 0` VND. |
@@ -114,7 +114,7 @@ Every canonical `value` MUST match `EUAllergen` in `backend/app/schemas/nlp.py` 
 | | `current_price` | `number` | Authoritative backend rescue/rule price (VND). |
 | | `original_price` | `number` | Retail baseline price (VND). |
 | | `discount_percent` | `number` | Integer `0..100` (e.g., `67`, `70`). |
-| | `is_urgent_deal` | `boolean` | `true` during final 30–45m `-70%` rush → renders urgent flame badge. |
+| | `is_urgent_deal` | `boolean` | `true` during default final 45m `-70%` rush (`rule_discount_start_time`) → renders urgent flame badge. |
 | | `remaining_quantity` | `number` | Strictly `> 0`. |
 | | `pickup_window` | `string \| null` | e.g., `"13:55 - 15:00"`. |
 | | `allergens` | `Array<string \| DishAllergenNote>` | Displayed transparently; guaranteed disjoint from user's `excluded_allergens`. |

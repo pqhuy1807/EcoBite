@@ -25,14 +25,13 @@ When the consumer has saved preferences:
   "preferred_categories": ["NOODLES", "RICE"],
   "dietary_preference": "NONE",
   "excluded_allergens": [
-    "Peanuts (Đậu phộng)",
-    "Crustaceans (Tôm/Cua)",
-    "Molluscs (Nhuyễn thể: Nghêu/Sò/Ốc)",
-    "Fish (Cá/Nước mắm)"
+    "PEANUTS",
+    "CRUSTACEANS",
+    "MOLLUSCS",
+    "FISH"
   ],
   "max_budget": "35000.00",
-  "updated_at": "2026-11-28T12:10:00Z",
-  "is_default": false
+  "updated_at": "2026-11-28T12:10:00Z"
 }
 ```
 
@@ -71,7 +70,7 @@ When the consumer has not yet saved preferences (read-only default, no DB write 
 
 ### Request Body (`UserPreferenceUpdate`)
 
-All fields are optional on update (omitted fields retain existing values or default cleanly on initial creation). Vietnamese synonyms, unaccented forms, and `"Hải sản"` are normalized and deduplicated to canonical `EUAllergen` values before persistence.
+All fields are optional on update (omitted fields retain existing values; sending explicit `"max_budget": null` clears the budget cap via `model_fields_set`). Vietnamese synonyms, unaccented forms, and `"Hải sản"` are normalized and deduplicated to canonical 14 EU FIC codes (`PEANUTS`, `CRUSTACEANS`, etc.) before persistence.
 
 ```json
 {
@@ -91,14 +90,13 @@ All fields are optional on update (omitted fields retain existing values or defa
   "preferred_categories": ["NOODLES", "RICE"],
   "dietary_preference": "NONE",
   "excluded_allergens": [
-    "Peanuts (Đậu phộng)",
-    "Crustaceans (Tôm/Cua)",
-    "Molluscs (Nhuyễn thể: Nghêu/Sò/Ốc)",
-    "Fish (Cá/Nước mắm)"
+    "PEANUTS",
+    "CRUSTACEANS",
+    "MOLLUSCS",
+    "FISH"
   ],
   "max_budget": "35000.00",
-  "updated_at": "2026-11-28T12:15:00Z",
-  "is_default": false
+  "updated_at": "2026-11-28T12:15:00Z"
 }
 ```
 
@@ -127,22 +125,18 @@ All fields are optional on update (omitted fields retain existing values or defa
 | `lat` | `float` | Yes | — | `ge=-90.0, le=90.0` |
 | `lng` | `float` | Yes | — | `ge=-180.0, le=180.0` |
 | `radius_km` | `float` | No | `3.0` | `ge=1.0, le=10.0` (consistent with `DiscoveryService`) |
-| `limit` | `int` | No | `3` | `ge=1, le=10` |
+| `top_k` | `int` | No | `3` | `ge=1, le=10` |
 
 ### Execution Guarantees
 1. **Layer 1 (SQL Hard Invariant — `0.0%` Leakage)**: Filters `Store.kyc_status == APPROVED`, `Dish.status == ACTIVE`, `Dish.remaining_quantity > 0`, `Dish.pickup_end_time > now_vn`, PostGIS `ST_DWithin(radius_km)` (SQLite Haversine parity), `dietary_preference`, and SQL `WHERE NOT EXISTS` across BOTH `dishes.allergens` and `menu_items.base_allergens`.
 2. **Layer 2 (Deterministic Scoring)**: `Score = 0.40 * proximity + 0.30 * discount_urgency + 0.30 * taste_match` with deterministic tie-breaking.
-3. **Layer 3 (Gemini 2.5 Flash + Faithfulness Guard + `< 300ms` Fallback)**: Always returns **`200 OK`** even when Gemini is unconfigured, times out (`> 2.0s`), or returns unfaithful numbers (`justification_source="FALLBACK"`). Returns `recommendations: []` (`total: 0`) if zero safe dishes exist in radius—NEVER relaxes allergen exclusions.
+3. **Layer 3 (Gemini 2.5 Flash + Redis 300s Cache + `< 300ms` Fallback)**: Always returns **`200 OK`** even when Gemini is unconfigured, times out (`> 2.0s`), or errors (`is_fallback: true`). Returns `items: []` (`total: 0`) if zero safe dishes exist in radius—NEVER relaxes allergen exclusions.
 
 ### Success Response — `200 OK` (`PersonalizedRecommendationResponse`)
 
 ```json
 {
-  "total": 1,
-  "radius_km": 3.0,
-  "applied_excluded_allergens": ["Peanuts (Đậu phộng)"],
-  "applied_dietary_preference": "NONE",
-  "recommendations": [
+  "items": [
     {
       "dish_id": "d7a1b3c9-1111-4444-8888-1234567890ab",
       "store_id": "e4f8d2a1-3c4b-5a6d-7e8f-9a0b1c2d3e4f",
@@ -150,7 +144,6 @@ All fields are optional on update (omitted fields retain existing values or defa
       "store_name": "Quán Phở Bắc 1985",
       "store_address": "123 Nguyễn Huệ, Quận 1, TP.HCM",
       "category": "NOODLES",
-      "dietary_type": "NON_VEGAN",
       "image_url": "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?w=600",
       "distance_meters": 350.0,
       "current_price": 18000.0,
@@ -168,16 +161,14 @@ All fields are optional on update (omitted fields retain existing values or defa
         }
       ],
       "dietary_notes": ["Nước dùng nóng hổi", "Nhiều hành ngò"],
-      "score_breakdown": {
-        "proximity_score": 0.8833,
-        "discount_urgency_score": 0.9786,
-        "taste_match_score": 0.825,
-        "total_score": 0.8944
-      },
-      "ai_justification": "Cách 350m tại Quán Phở Bắc 1985, Phở gà ta đang giảm 67% còn 18.000đ, chỉ còn 2 suất đến 13:30, hợp gu món nước và bộ lọc dị ứng của bạn.",
-      "justification_source": "GEMINI"
+      "heuristic_score": 0.8944,
+      "ai_justification": "Cách 350m tại Quán Phở Bắc 1985, Phở gà ta đang giảm 67% còn 18.000đ, chỉ còn 2 suất đến 13:30, hợp gu món nước và bộ lọc dị ứng của bạn."
     }
-  ]
+  ],
+  "total": 1,
+  "user_location": { "lat": 10.7769, "lng": 106.7009 },
+  "radius_km": 3.0,
+  "is_fallback": false
 }
 ```
 
@@ -187,7 +178,7 @@ All fields are optional on update (omitted fields retain existing values or defa
 | :---: | :--- | :--- |
 | `401 Unauthorized` | Missing, expired, or invalid JWT Bearer token | `"Could not validate credentials"` |
 | `403 Forbidden` | Authenticated user role is not `CONSUMER` | `"The user does not have the required role"` |
-| `422 Unprocessable Entity` | `lat`/`lng` missing or out of bounds, `radius_km` outside `[1.0, 10.0]`, or `limit` outside `[1, 10]` | FastAPI Pydantic validation detail |
+| `422 Unprocessable Entity` | `lat`/`lng` missing or out of bounds, `radius_km` outside `[1.0, 10.0]`, or `top_k` outside `[1, 10]` | FastAPI Pydantic validation detail |
 
 ---
 
@@ -199,7 +190,7 @@ All fields are optional on update (omitted fields retain existing values or defa
   - **Public with Fail-Closed Optional Bearer JWT** (`Depends(get_optional_current_user)`):
     - **No `Authorization` header**: Allowed as public anonymous search (enforces query-stated exclusions & dietary constraints in Layer 1 SQL; returns all 2-tier allergen warnings transparently).
     - **Valid `Authorization: Bearer <token>`**: Automatically loads persisted `UserPreference.excluded_allergens` & `dietary_preference`, merges with query-stated constraints, and enforces 100% SQL Hard Filtering (`0.0%` leakage).
-    - **Invalid / Expired `Authorization` header**: **MUST return `401 Unauthorized`** (fail-closed food-safety guard so an allergic user never silently degrades to an unfiltered anonymous search!).
+    - **Invalid / Expired `Authorization` header**: **Returns `401 Unauthorized`** (and **`403 Forbidden`** for deactivated `is_active == False` accounts) — fail-closed food-safety guard so an allergic user never silently degrades to an unfiltered anonymous search.
 - **Content-Type**: `application/json`
 
 ### Request Body (`SemanticSearchRequest`)
@@ -207,10 +198,10 @@ All fields are optional on update (omitted fields retain existing values or defa
 ```json
 {
   "query": "Tìm món nước nóng dưới 30k gần đây",
-  "latitude": 10.7769,
-  "longitude": 106.7009,
+  "lat": 10.7769,
+  "lng": 106.7009,
   "radius_km": 3.0,
-  "limit": 10
+  "top_k": 10
 }
 ```
 
@@ -218,20 +209,7 @@ All fields are optional on update (omitted fields retain existing values or defa
 
 ```json
 {
-  "query": "Tìm món nước nóng dưới 30k gần đây",
-  "parsed_intent": {
-    "max_price": 30000,
-    "categories": ["NOODLES"],
-    "dietary": null,
-    "query_excluded_allergens": [],
-    "keywords": ["món nước", "nóng", "súp", "phở", "bún"],
-    "urgent_only": false
-  },
-  "intent_source": "GEMINI",
-  "applied_excluded_allergens": ["Peanuts (Đậu phộng)"],
-  "applied_dietary_preference": "NONE",
-  "total": 1,
-  "results": [
+  "items": [
     {
       "dish_id": "d7a1b3c9-1111-4444-8888-1234567890ab",
       "store_id": "e4f8d2a1-3c4b-5a6d-7e8f-9a0b1c2d3e4f",
@@ -239,7 +217,6 @@ All fields are optional on update (omitted fields retain existing values or defa
       "store_name": "Quán Phở Bắc 1985",
       "store_address": "123 Nguyễn Huệ, Quận 1, TP.HCM",
       "category": "NOODLES",
-      "dietary_type": "NON_VEGAN",
       "image_url": "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?w=600",
       "distance_meters": 350.0,
       "current_price": 18000.0,
@@ -257,9 +234,19 @@ All fields are optional on update (omitted fields retain existing values or defa
         }
       ],
       "dietary_notes": ["Nước dùng nóng hổi", "Nhiều hành ngò"],
-      "relevance_score": 0.9125
+      "heuristic_score": 0.9125,
+      "ai_justification": "Phở gà ta nóng hổi 18.000đ dưới 30k, cách 350m."
     }
-  ]
+  ],
+  "total": 1,
+  "extracted_filters": {
+    "max_price": 30000,
+    "categories": ["NOODLES"],
+    "dietary_preference": null,
+    "excluded_allergens": [],
+    "keywords": ["món nước", "nóng", "súp", "phở", "bún"]
+  },
+  "is_fallback": false
 }
 ```
 
@@ -267,8 +254,9 @@ All fields are optional on update (omitted fields retain existing values or defa
 
 | HTTP Status | Trigger Condition | Example Response `detail` |
 | :---: | :--- | :--- |
-| `401 Unauthorized` | `Authorization` header supplied, but JWT is malformed, expired, wrong token type, or user is inactive (fail-closed safety) | `"Could not validate credentials"` |
-| `422 Unprocessable Entity` | Blank/`< 2` or `> 300` char `query`, invalid `latitude`/`longitude`, `radius_km` outside `[1.0, 10.0]`, or `limit` outside `[1, 30]` | FastAPI Pydantic validation detail |
+| `401 Unauthorized` | `Authorization` header supplied, but JWT is malformed, expired, or wrong token type (fail-closed safety) | `"Could not validate credentials"` |
+| `403 Forbidden` | `Authorization` header belongs to a deactivated account (`is_active == False`) | `"Inactive user"` |
+| `422 Unprocessable Entity` | Blank/`< 2` or `> 300` char `query`, invalid `lat`/`lng`, `radius_km` outside `[1.0, 10.0]`, or `top_k` outside `[1, 20]` | FastAPI Pydantic validation detail |
 
 ---
 

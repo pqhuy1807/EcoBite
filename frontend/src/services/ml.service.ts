@@ -8,12 +8,11 @@ export interface ParseDishNlpParams {
     currentServerTime?: string;
 }
 
-function resolveAudioFilename(mimeType: string): string {
+export function resolveAudioFilename(mimeType: string): string {
     const lower = mimeType.toLowerCase();
     if (lower.includes('mp4') || lower.includes('m4a')) return 'voice-quick-post.m4a';
     if (lower.includes('mpeg') || lower.includes('mp3')) return 'voice-quick-post.mp3';
     if (lower.includes('wav')) return 'voice-quick-post.wav';
-    if (lower.includes('ogg')) return 'voice-quick-post.ogg';
     return 'voice-quick-post.webm';
 }
 

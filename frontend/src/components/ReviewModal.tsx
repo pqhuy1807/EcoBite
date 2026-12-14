@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { AlertCircle, CheckCircle2, MessageSquare, Star } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -16,6 +16,7 @@ export interface ReviewModalProps {
     orderCode?: string;
     dishName?: string;
     onSuccess?: (review: ReviewResponse) => void;
+    onAlreadyReviewed?: () => void;
 }
 
 const DEFAULT_REVIEW_TAGS = [
@@ -42,6 +43,7 @@ export function ReviewModal({
     orderCode,
     dishName,
     onSuccess,
+    onAlreadyReviewed,
 }: ReviewModalProps) {
     const [rating, setRating] = useState<number>(5);
     const [hoverRating, setHoverRating] = useState<number>(0);
@@ -51,9 +53,18 @@ export function ReviewModal({
     const [error, setError] = useState<string | null>(null);
     const [validationError, setValidationError] = useState<string | null>(null);
     const [isSuccess, setIsSuccess] = useState<boolean>(false);
+    const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const clearCloseTimer = () => {
+        if (closeTimerRef.current !== null) {
+            clearTimeout(closeTimerRef.current);
+            closeTimerRef.current = null;
+        }
+    };
 
     // Reset form state on open / close
     useEffect(() => {
+        clearCloseTimer();
         if (isOpen) {
             setRating(5);
             setHoverRating(0);
@@ -64,6 +75,7 @@ export function ReviewModal({
             setValidationError(null);
             setIsSuccess(false);
         }
+        return clearCloseTimer;
     }, [isOpen]);
 
     const handleTagToggle = (tag: string) => {
@@ -96,7 +108,9 @@ export function ReviewModal({
                 onSuccess(review);
             }
             // Auto close after brief display
-            setTimeout(() => {
+            clearCloseTimer();
+            closeTimerRef.current = setTimeout(() => {
+                closeTimerRef.current = null;
                 onClose();
             }, 1200);
         } catch (err: unknown) {
@@ -108,6 +122,9 @@ export function ReviewModal({
                         ? detail
                         : 'Đơn hàng này đã được đánh giá trước đó. Cảm ơn bạn!'
                 );
+                if (onAlreadyReviewed) {
+                    onAlreadyReviewed();
+                }
             } else {
                 setError(
                     extractApiErrorMessage(

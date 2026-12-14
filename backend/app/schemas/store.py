@@ -3,10 +3,10 @@
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Literal, Self
 from urllib.parse import urlparse
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.store import KycStatus
 
@@ -124,8 +124,16 @@ class StoreKycReview(BaseModel):
     reject_reason: str | None = Field(
         default=None,
         validation_alias=AliasChoices("reject_reason", "kyc_reject_reason"),
-        description="Lý do từ chối (đưa kèm khi quyết định là REJECTED)",
+        description="Lý do từ chối (bắt buộc khi quyết định là REJECTED)",
     )
+
+    @model_validator(mode="after")
+    def validate_reject_reason(self) -> Self:
+        if self.decision == "REJECTED":
+            if self.reject_reason is None or not self.reject_reason.strip():
+                raise ValueError("Vui lòng cung cấp lý do từ chối hồ sơ KYC")
+            self.reject_reason = self.reject_reason.strip()
+        return self
 
 
 class StoreResponse(StoreBase):

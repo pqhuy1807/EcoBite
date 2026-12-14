@@ -7,7 +7,7 @@
 - **Đàng Thế Tony** (24127561) — *QA/Tester Lead & Backend Engineer / Full-Stack Engineer*
 - **Võ Ngọc Thịnh** (24127246) — *Frontend Lead / Full-Stack Engineer*
 
-**Phiên bản**: 2.2.0 (Cập nhật: Google Gemini 2.5 Flash + VNPay Sandbox + PostGIS 16 + Redis 7)
+**Phiên bản**: 2.3.0 (Đồng bộ thực tế PA5: Docker Compose 4 dịch vụ, Gemini 2.5 Flash + Spec 008, PostGIS 16 & Redis 7)
 **Mục tiêu**: Hướng dẫn chi tiết thiết lập môi trường phát triển toàn diện từ A-Z.
 
 ---
@@ -33,8 +33,14 @@ cp .env.example .env
 ```
 
 ### Bước 2: Khởi động các container
+`docker-compose.yml` bao gồm **4 dịch vụ** (`postgres`, `redis`, `backend`, `frontend`):
+- **Chạy cục bộ (Local Dev — chạy `uvicorn` & `next dev` trực tiếp trên máy)**: chỉ khởi động DB & Redis để tránh trùng cổng `8000`/`3000`:
 ```bash
-docker compose up -d
+docker compose up -d postgres redis
+```
+- **Hoặc chạy toàn bộ 4 dịch vụ trong Docker**:
+```bash
+docker compose up -d --build
 ```
 
 ### Bước 3: Kiểm tra trạng thái hoạt động (Healthcheck)
@@ -101,13 +107,16 @@ EcoBite sử dụng mô hình **`gemini-2.5-flash`** với gói miễn phí từ
 ### 4.1. Lấy API Key Miễn phí từ Google AI Studio
 1. Truy cập [Google AI Studio](https://aistudio.google.com/) và đăng nhập bằng tài khoản Google (hỗ trợ tài khoản Google AI Pro).
 2. Bấm vào **"Get API key"** $\rightarrow$ Tạo một API key mới.
-3. Mở file `.env` tại thư mục gốc và điền key vào:
+3. Mở file `.env` tại thư mục gốc (hoặc `backend/.env`) và điền các biến cấu hình AI chuẩn theo `backend/app/core/config.py`:
    ```env
    GEMINI_API_KEY=AIzaSyYourSecretKeyHere...
    GEMINI_MODEL=gemini-2.5-flash
+   GEMINI_QUICK_POST_THINKING_BUDGET=0
    ```
 
-### 4.2. Code Mẫu Trợ lý Bóc tách Hàng loạt Món ăn & Cảnh báo Dị ứng 2 Tầng (`backend/app/services/nlp_service.py`)
+### 4.2. Kiến trúc Trợ lý Bóc tách Hàng loạt Món ăn & Cảnh báo Dị ứng 2 Tầng (`backend/app/services/quick_post_service.py`)
+
+> **Lưu ý triển khai thực tế**: Dịch vụ sản xuất nằm tại `backend/app/services/quick_post_service.py` (schema tại `backend/app/schemas/nlp.py`, chuẩn 14 nhóm EU FIC tại `backend/app/core/allergens.py`, giờ chuẩn VN `Asia/Ho_Chi_Minh` tại `backend/app/core/time.py`). Phiên bản thực tế chạy bất đồng bộ với `google-genai`, tích hợp **Spec 008 Deterministic Evidence Verifier** (`evidence_span`, `verification_status`), **không trả dữ liệu giả (mock)** mà trả `503 Service Unavailable` khi Gemini gián đoạn để giao diện chuyển mượt sang tab nhập thủ công. Đoạn mã minh họa bên dưới mô tả cấu trúc Structured Output lõi:
 
 Động cơ NLP sử dụng mô hình **`gemini-2.5-flash`** với kỹ thuật Structured Outputs, giải quyết trọn vẹn 5 điểm nghẽn thực tế:
 1. **Menu-Catalog Grounding**: So khớp thực đơn gốc để lấy ảnh và giá gốc.
@@ -282,7 +291,9 @@ class NLPService:
         return QuickPostExtractionResponse(**data)
 ```
 
-### 4.3. Code Mẫu Động cơ Gợi ý Món ăn Thông minh (`backend/app/services/recommendation_service.py`)
+### 4.3. Động cơ Gợi ý Món ăn Thông minh (`backend/app/services/recommendation_service.py` & `recommendation_repo.py`)
+
+> **Lưu ý triển khai thực tế**: Engine AI-2 gồm 3 lớp tách biệt: **Layer 1** lọc dị ứng 100% bằng SQL `WHERE NOT EXISTS` tại `backend/app/repositories/recommendation_repo.py` trên đồng thời `dishes.allergens` và `menu_items.base_allergens`; **Layer 2** chấm điểm Heuristic ưu tiên 45 phút cuối; **Layer 3** gọi Gemini 2.5 Flash sinh lời bình kèm cache Redis 300 giây và fallback tất định (đánh dấu `is_fallback: true`) khi Gemini lỗi/timeout. Đoạn mã minh họa phần sinh lời bình:
 
 ```python
 from google import genai
@@ -394,5 +405,13 @@ docker compose ps
 # 2. Kiểm tra Backend & Gemini SDK
 cd backend
 python -c "import asyncpg, redis, torch; from google import genai; print('Backend + Gemini SDK OK!')"
+ruff check app/ tests/ && mypy app/ && pytest tests/ -q
 cd ..
+
+# 3. Kiểm tra Evaluation Harness AI-1 & AI-2 (Workspace ml/ tách rời — Guardrail #8)
+python ml/eval/eval_ai2_recommendation.py
+python ml/eval/eval_ai1_quick_post.py --dataset ml/eval/golden_ai1_dataset.json --dry-run
+
+# 4. Kiểm tra Frontend (Next.js 14 + Vitest)
+cd frontend && npm run lint && npm run type-check && npm run test && cd ..
 ```

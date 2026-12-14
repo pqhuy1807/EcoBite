@@ -306,4 +306,45 @@ describe('GreenPointsPage Flow & Component Tests', () => {
         expect(screen.getByText('+150 điểm')).toBeInTheDocument();
         expect(screen.getByText(/Số dư: 250/i)).toBeInTheDocument();
     });
+
+    it('ánh xạ đúng nhãn tiếng Việt cho enum backend ORDER_RESCUE và SYSTEM_BONUS (R-03)', async () => {
+        vi.mocked(gamificationService.getMyGreenPoints).mockResolvedValue(
+            makeSummary({
+                recent_ledger: [
+                    {
+                        id: 'led-rescue',
+                        user_id: 'user-1',
+                        points_change: 50,
+                        balance_after: 180,
+                        action_type: 'ORDER_RESCUE',
+                        co2_saved_kg: '5.00',
+                        created_at: '2026-11-28T12:00:00Z',
+                    },
+                    {
+                        id: 'led-sys',
+                        user_id: 'user-1',
+                        points_change: 100,
+                        balance_after: 130,
+                        action_type: 'SYSTEM_BONUS',
+                        co2_saved_kg: '0.00',
+                        created_at: '2026-11-27T10:00:00Z',
+                    },
+                ],
+            })
+        );
+        vi.mocked(gamificationService.listVouchers).mockResolvedValue([]);
+        vi.mocked(gamificationService.getMyVouchers).mockResolvedValue([]);
+
+        renderPage();
+
+        const ledgerTabBtn = await screen.findByRole('button', {
+            name: /Lịch sử điểm/i,
+        });
+        fireEvent.click(ledgerTabBtn);
+
+        expect(await screen.findByText('Giải cứu món ăn')).toBeInTheDocument();
+        expect(screen.getByText('Thưởng hệ thống EcoBite')).toBeInTheDocument();
+        expect(screen.queryByText('ORDER_RESCUE')).not.toBeInTheDocument();
+        expect(screen.queryByText('SYSTEM_BONUS')).not.toBeInTheDocument();
+    });
 });

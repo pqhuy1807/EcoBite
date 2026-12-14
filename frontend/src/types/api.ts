@@ -8,7 +8,7 @@ export type FoodCategory =
     | 'BEVERAGE'
     | 'OTHER';
 export type DietaryType = 'VEGAN' | 'VEGETARIAN' | 'NON_VEGAN';
-export type DishStatus = 'ACTIVE' | 'SOLD_OUT' | 'EXPIRED' | 'HIDDEN';
+export type DishStatus = 'ACTIVE' | 'SOLD_OUT' | 'EXPIRED' | 'INACTIVE';
 export type OrderStatus =
     | 'CONFIRMED'
     | 'READY_FOR_PICKUP'

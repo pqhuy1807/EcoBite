@@ -16,7 +16,11 @@ from app.schemas.gamification import (
     VoucherRedeemResponse,
 )
 
-# Rule-based Eco Rank thresholds (points or equivalent CO2 score: 1 meal = 2.5 kg CO2 = 50 pts).
+# Rule-based Eco Rank thresholds evaluated against max(balance_points, co2_score).
+# Earnable Green Points are +25 pts/meal (10 pts/kg CO2 via GREEN_POINTS_PER_CO2_KG in
+# OrderService, assuming 2.5 kg CO2/meal). Independently, CO2_KG_TO_SCORE_FACTOR = 20 is
+# the Eco-Rank progression multiplier (total_co2_saved_kg * 20, i.e. 50 rank-score/meal)
+# so redeeming vouchers does not demote a user's earned Eco Rank.
 RANK_THRESHOLDS: tuple[tuple[int, str], ...] = (
     (1000, "Đại Sứ Xanh (Eco Ambassador)"),
     (300, "Chiến Binh Xanh (Eco Hero)"),

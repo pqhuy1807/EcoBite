@@ -177,6 +177,8 @@ class RecommendationService:
             resolved_client = gemini_client
         self.gemini_client = resolved_client
         self.redis_client = redis_client
+        self._last_justification_is_fallback: bool = False
+        self._active_time_vn: datetime | time | None = None
 
     # ------------------------------------------------------------------ #
     # Public API: personalized recommendations (GET /recommendations/personalized)
@@ -252,10 +254,16 @@ class RecommendationService:
 
         # 4. Layer 3 — Gemini justification with deterministic fallback.
         top_dishes = [(d, store, score) for score, d, store, _, _ in top]
-        justification_map = await self._generate_justifications(
-            user_pref=pref,
-            candidates=top_dishes,
-        )
+        self._last_justification_is_fallback = False
+        self._active_time_vn = current_time_vn
+        try:
+            justification_map = await self._generate_justifications(
+                user_pref=pref,
+                candidates=top_dishes,
+            )
+        finally:
+            self._active_time_vn = None
+        is_fallback = self._last_justification_is_fallback
 
         items = []
         for score, dish, store, dist_m, breakdown in top:
@@ -283,6 +291,7 @@ class RecommendationService:
             "total": len(items),
             "user_location": {"lat": lat, "lng": lng},
             "radius_km": radius_km,
+            "is_fallback": is_fallback,
         }
 
     async def search_semantic(
@@ -549,7 +558,10 @@ class RecommendationService:
             )
             return current_price, rush_active
         except Exception:  # pragma: no cover - defensive
-            return dish.rescue_price if dish.rescue_price else dish.original_price, False
+            fallback_price = getattr(dish, "rescue_price", None) or getattr(
+                dish, "original_price", None
+            )
+            return fallback_price, False
 
     # ------------------------------------------------------------------ #
     # Layer 3 — Gemini justification (with deterministic fallback)
@@ -564,6 +576,7 @@ class RecommendationService:
         """Return ``{dish_id: justification}`` via Gemini or fallback template."""
         if self.gemini_client is None:
             logger.warning("Recommendation: no Gemini client configured — using fallback")
+            self._last_justification_is_fallback = True
             return {str(d.id): self._fallback_justification(d) for d, _, _ in candidates}
 
         results: dict[str, str] = {}
@@ -580,10 +593,13 @@ class RecommendationService:
                 uncached.append((dish, store, score))
 
         if not uncached:
+            self._last_justification_is_fallback = False
             return results
 
         try:
-            prompt = self._build_justification_prompt(user_pref, uncached)
+            prompt = self._build_justification_prompt(
+                user_pref, uncached, current_time=self._active_time_vn
+            )
             response = await asyncio.wait_for(
                 self.gemini_client.generate_content(
                     model=settings.GEMINI_MODEL,
@@ -621,8 +637,13 @@ class RecommendationService:
         except Exception as exc:  # timeout, network, quota, etc.
             logger.warning("Recommendation: Gemini call failed (%s) — fallback", type(exc).__name__)
 
+        used_fallback = False
         for dish, _, _ in uncached:
-            results.setdefault(str(dish.id), self._fallback_justification(dish))
+            dish_id = str(dish.id)
+            if dish_id not in results:
+                results[dish_id] = self._fallback_justification(dish)
+                used_fallback = True
+        self._last_justification_is_fallback = used_fallback
         return results
 
     @staticmethod
@@ -687,10 +708,13 @@ class RecommendationService:
                 type(exc).__name__,
             )
 
-    @staticmethod
+    @classmethod
     def _build_justification_prompt(
+        cls,
         user_pref: UserPreference | None,
-        candidates: list[tuple[Any, float, Any]],
+        candidates: list[tuple[Any, Any, float]],
+        *,
+        current_time: datetime | time | None = None,
     ) -> str:
         excluded = ", ".join(user_pref.excluded_allergens) if user_pref else "không có"
         lines = [
@@ -702,10 +726,22 @@ class RecommendationService:
             "không nhắc đến dị ứng đã loại trừ. Trả về CHỈ JSON theo schema:",
             "{justifications: [{dish_id, justification}]}.",
         ]
-        for dish, _score, _store in candidates:
+        for dish, store, _score in candidates:
+            current_price, _ = cls._current_price(dish, current_time=current_time)
+            store_name = getattr(store, "name", None) or "Cửa hàng đối tác"
+            original_price = getattr(dish, "original_price", None)
+            if (
+                current_price is not None
+                and original_price is not None
+                and current_price != original_price
+            ):
+                price_label = f"giá giải cứu {current_price} VND (giá gốc {original_price} VND)"
+            else:
+                effective_price = current_price if current_price is not None else original_price
+                price_label = f"giá giải cứu {effective_price} VND"
             lines.append(
-                f"- {dish.id}: {dish.name} ({dish.category.value}), "
-                f"giá {dish.original_price} VND, kho còn {dish.remaining_quantity}"
+                f"- {dish.id}: {dish.name} tại {store_name} ({dish.category.value}), "
+                f"{price_label}, kho còn {dish.remaining_quantity}"
             )
         return "\n".join(lines)
 

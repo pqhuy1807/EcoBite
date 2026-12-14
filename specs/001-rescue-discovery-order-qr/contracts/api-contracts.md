@@ -7,8 +7,8 @@
   - Request: `{ "email": string, "password": string }` (JSON or OAuth2 form)
   - Response `200`: `{ access_token, refresh_token, token_type, expires_in, user }`
 - `POST /auth/register`
-  - Request: `{ email, password, full_name, phone, role }`
-  - Response `201`: `User`
+  - Request (`UserCreate`, `extra="forbid"`): `{ email, password, full_name, phone }` *(Consumer-only; `role` is rejected with `422`)*
+  - Response `201`: `User` (`role: "CONSUMER"`)
 
 ## 2. Spatial Discovery
 - `GET /stores/nearby?lat={float}&lng={float}&radius_km={1..10}&category={optional}`
@@ -58,9 +58,9 @@
 - `GET /orders/me?status={optional}&skip=0&limit=20` (`CONSUMER` only)
   - Response `200`: `OrderResponse[]`
 - `GET /orders/{order_id}` (`CONSUMER` owner / `STORE_PARTNER` owner / `ADMIN`)
-  - Response `200`: `OrderDetailResponse` (includes `qr_token` if valid & unused)
-- `POST /orders/{order_id}/qr` (**NEW** — `CONSUMER` owner only)
-  - Idempotently generates or retrieves the active signed pickup QR payload for an eligible order (`CONFIRMED` / `READY_FOR_PICKUP`, unexpired).
+  - Response `200`: `OrderDetailResponse` (includes `has_reviewed`; exposes `qr_token` ONLY to the owning `CONSUMER` when valid, unused, and payment-ready — hidden from `STORE_PARTNER`, `ADMIN`, and unpaid `VNPAY` orders)
+- `POST /orders/{order_id}/qr` (`CONSUMER` owner only)
+  - Idempotently generates, retrieves, or auto-rotates (if expired & unused) the active signed pickup QR payload for an eligible order (`CONFIRMED` / `READY_FOR_PICKUP`, payment-ready, unexpired). Stores `SHA-256(HMAC)` in `qr_tokens.token_hash`; `expires_at` is capped at `min(pickup_deadline, now + 60m)`.
   - Response `200` (`QRPayloadResponse`):
     ```json
     {
@@ -72,10 +72,10 @@
       "is_used": false
     }
     ```
-  - Errors: `403` not owner, `404` not found, `409` order cancelled/completed/expired or QR already used.
+  - Errors: `403` not owner, `404` not found, `409` unpaid `VNPAY`, order cancelled/completed/expired, or QR already used.
 - `PATCH /orders/{order_id}/cancel` (`CONSUMER` owner or `STORE_PARTNER` owner)
   - Response `200`: `OrderResponse` (`status: "CANCELLED"`)
-  - Errors: `409` already cancelled/completed or past `pickup_deadline`.
+  - Errors: `409` **`payment_status == PAID`** (`"Đơn hàng đã thanh toán không thể hủy"`), already cancelled/completed, or past `pickup_deadline`.
 
 ## 4. Store Partner QR Verification
 - `POST /orders/verify-qr` (`STORE_PARTNER` owner only)

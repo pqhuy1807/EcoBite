@@ -19,23 +19,23 @@
     "vnp_amount": 2500000
   }
   ```
-- **Errors**: `401` unauthenticated, `403` non-`CONSUMER` or non-owner, `404` order not found, `409` non-`VNPAY` method or `payment_status != PENDING`, `410` order `CANCELLED`/`EXPIRED`/`COMPLETED`.
+- **Errors**: `401` unauthenticated, `403` non-`CONSUMER` or non-owner, `404` order not found, `409` non-`VNPAY` method or `payment_status != PENDING`, `410` order `CANCELLED`/`EXPIRED`/`COMPLETED` or past `pickup_deadline`, `503` missing VNPay sandbox configuration.
 
 ### `GET /payments/vnpay/ipn` (Public Server-to-Server Webhook, HMAC-SHA512 Protected)
-- **Query Params**: VNPay IPN query parameters (`vnp_TxnRef`, `vnp_Amount`, `vnp_ResponseCode`, `vnp_TransactionNo`, `vnp_BankCode`, `vnp_SecureHash`, optional `vnp_SecureHashType`).
+- **Query Params**: VNPay IPN query parameters (`vnp_TmnCode`, `vnp_TxnRef`, `vnp_Amount`, `vnp_ResponseCode`, `vnp_TransactionStatus`, `vnp_TransactionNo`, `vnp_BankCode`, `vnp_SecureHash`, optional `vnp_SecureHashType`).
 - **Behavior**:
-  - Verifies `vnp_TxnRef`, constant-time `HMAC-SHA512` over sorted `quote_plus`-encoded params (`hmac.compare_digest`), order existence, and exact `order.total_amount == Decimal(vnp_Amount) / 100`.
-  - Acquires Redis distributed lock `lock:payment:ipn:{vnp_TxnRef}`.
-  - Checks existing verified `PaymentTransaction` (`is_verified=True`) for idempotency (`RspCode: "02"`).
-  - `vnp_ResponseCode == "00"` → inserts `PaymentTransaction` (`is_verified=True`), updates `Order.payment_status = "PAID"`, `vnpay_transaction_no`, `vnpay_bank_code`, `vnpay_pay_date`.
-  - `vnp_ResponseCode != "00"` (for `PENDING` order in `CONFIRMED`/`READY_FOR_PICKUP`) → inserts unverified `PaymentTransaction`, atomically restores `dishes.remaining_quantity` via `dish_repo.atomic_increment_quantity`, sets `Order.payment_status = "FAILED"` and `Order.status = "CANCELLED"`.
-- **Response `200`** (`VNPayIPNResponse`):
+  - Verifies `vnp_TxnRef`, `vnp_TmnCode`, constant-time `HMAC-SHA512` over sorted `quote_plus`-encoded params (`hmac.compare_digest`), order existence (`RspCode: "01"`), and exact `order.total_amount == Decimal(vnp_Amount) / 100`.
+  - Acquires Redis distributed lock `lock:payment:ipn:{vnp_TxnRef}` (returns `"99"` if lock is busy so VNPay retries cleanly).
+  - Checks existing verified `PaymentTransaction` (`is_verified=True`) / already-settled status for idempotency (`RspCode: "02"`).
+  - `vnp_ResponseCode == "00"` and `vnp_TransactionStatus == "00"` → inserts `PaymentTransaction` (`is_verified=True`), updates `Order.payment_status = "PAID"`, `vnpay_transaction_no`, `vnpay_bank_code`, `vnpay_pay_date`.
+  - Non-`"00"` failure (for `PENDING` order in `CONFIRMED`/`READY_FOR_PICKUP`) → inserts unverified `PaymentTransaction`, atomically restores `dishes.remaining_quantity` via `dish_repo.atomic_increment_quantity`, sets `Order.payment_status = "FAILED"` and `Order.status = "CANCELLED"`.
+- **Response `200`** (`VNPayIPNResponse` — aligned with VNPay v2.1.0 & `specs/004`):
   - `"00"` `Success` / `Payment failed` handled
-  - `"01"` `Missing transaction reference`
+  - `"01"` `Missing transaction reference` / `Order not found`
   - `"02"` `Transaction already processed` (idempotent)
   - `"04"` `Missing amount` / `Amount mismatch`
-  - `"09"` `Order not found` / `Failed to restore inventory`
-  - `"97"` `Invalid signature`
+  - `"97"` `Invalid signature` / `Invalid merchant terminal code`
+  - `"99"` `Lock contention / retry` / `Failed to restore inventory`
 
 ### `GET /payments/vnpay/return` (Stateless Client Return Signature Verification)
 - **Query Params**: Redirect query params (`vnp_TxnRef`, `vnp_SecureHash`, etc.).
@@ -92,17 +92,17 @@
 - **Errors**: `400` malformed/tampered/expired/reused QR, `403` wrong store or role, `404` missing token/order, `409` unpaid `VNPAY` (`"Đơn hàng VNPAY chưa hoàn tất thanh toán"`) or non-cancellable order state.
 
 ### `PATCH /orders/{order_id}/cancel` (`CONSUMER` owner or `STORE_PARTNER` owner)
-- **Behavior**: Enforces ownership and `now <= pickup_deadline`; inside `lock:dish:{dish_id}` executes `orders.cancel_if_allowed` + `dish_repo.atomic_increment_quantity` atomically.
+- **Behavior**: Enforces ownership, blocks cancellation of **`payment_status == PAID`** orders (`409 Conflict`), and checks `now <= pickup_deadline`; inside `lock:dish:{dish_id}` executes `orders.cancel_if_allowed` + `dish_repo.atomic_increment_quantity` atomically.
 - **Response `200`**: `OrderResponse` (`status: "CANCELLED"`).
-- **Errors**: `403` unauthorized user, `404` order missing, `409` non-cancellable status or past `pickup_deadline`.
+- **Errors**: `403` unauthorized user, `404` order missing, `409` **`payment_status == PAID`**, non-cancellable status, or past `pickup_deadline`.
 
 ---
 
-## 3. Frontend Component & Route Contracts (`SCRUM-42` Scope)
+## 3. Frontend Component & Route Contracts (`SCRUM-42` Scope — PA5 Hardened)
 
 | Surface | Route / File | Connected Backend APIs | Role Guard |
 | :--- | :--- | :--- | :--- |
 | **Order Checkout Modal** | `frontend/src/components/OrderModal.tsx` | `POST /orders`, `POST /payments/vnpay/create-url` | Consumer action |
-| **VNPay Return Page** | `/payment/vnpay-return` | `GET /payments/vnpay/return` | Public callback |
-| **Consumer Order Lifecycle** | `/orders` (`frontend/src/app/orders/page.tsx`) | `GET /orders/me`, `POST /payments/vnpay/create-url`, `POST /orders/{id}/qr`, `PATCH /orders/{id}/cancel` | `AuthGuard` (`CONSUMER`, `ADMIN`) |
-| **Store QR Verification** | `/store/verify-qr` (`frontend/src/app/store/verify-qr/page.tsx`) | `POST /orders/verify-qr` (`html5-qrcode` camera + manual paste) | `AuthGuard` (`STORE_PARTNER`, `ADMIN`) |
+| **VNPay Return Page** | `/orders/vnpay-return` *(canonical)* & `/payment/vnpay-return` *(alias)* | `GET /payments/vnpay/return` | Public callback |
+| **Consumer Order Lifecycle** | `/orders` (`frontend/src/app/orders/page.tsx`) | `GET /orders/me`, `POST /payments/vnpay/create-url`, `POST /orders/{id}/qr`, `PATCH /orders/{id}/cancel`, `POST /orders/{id}/review` (`ReviewModal`) | `AuthGuard` (`['CONSUMER']`) |
+| **Store QR Verification** | `/store/verify-qr` (`frontend/src/app/store/verify-qr/page.tsx`) | `POST /orders/verify-qr` (`html5-qrcode` camera + manual paste) | `AuthGuard` (`['STORE_PARTNER']`) |

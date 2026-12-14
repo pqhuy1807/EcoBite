@@ -7,26 +7,25 @@
 - **Đàng Thế Tony** (24127561) — *QA/Tester Lead & Backend Engineer / Full-Stack Engineer*
 - **Võ Ngọc Thịnh** (24127246) — *Frontend Lead / Full-Stack Engineer*
 
-**Base URL**: `http://localhost:8000/api/v1`
+**Base URL**: `http://localhost:8000/api/v1` (Liveness probe: `GET http://localhost:8000/health`)
 **Authentication**: Bearer Token (`Authorization: Bearer <jwt_access_token>`)
-**Format**: `application/json` (Hỗ trợ `multipart/form-data` cho Native Audio và ảnh)
-**Phiên bản**: 2.2.0 (Chuẩn hóa 8 Tính năng Cốt lõi, Cổng VNPay IPN HMAC-SHA512 & 2 Tính năng AI Gemini 2.5 Flash)
+**Format**: `application/json` (`multipart/form-data` cho `POST /ml/parse-dish-nlp`)
+**Phiên bản**: 2.3.0 (Đồng bộ thực tế 11 Routers v1, RBAC, VNPay IPN HMAC-SHA512 & AI-1/AI-2 Gemini 2.5 Flash)
 
 ---
 
 ## 1. Feature 1: Authentication & Merchant Onboarding (Xác thực & KYC Quán)
 
-### 1.1. Đăng ký Tài khoản
+### 1.1. Đăng ký Tài khoản Người tiêu dùng (Consumer-Only Self-Signup)
 - **Method & Path**: `POST /auth/register`
-- **Quyền hạn (Role)**: Public
+- **Quyền hạn (Role)**: Public — luôn tạo tài khoản vai trò **`CONSUMER`** (`UserCreate` cấu hình `extra="forbid"`, từ chối mọi trường không khai báo như `role` bằng `422 Unprocessable Entity`). Tài khoản `STORE_PARTNER` và `ADMIN` được vận hành cấp phát nội bộ.
 - **Request Body**:
   ```json
   {
     "email": "user@example.com",
     "password": "StrongPassword123!",
     "full_name": "Nguyễn Văn A",
-    "phone": "0901234567",
-    "role": "CONSUMER"  // "CONSUMER" | "STORE_PARTNER"
+    "phone": "0901234567"
   }
   ```
 - **Response (201 Created)**:
@@ -41,35 +40,35 @@
   }
   ```
 
-### 1.2. Đăng nhập Lấy JWT Dual-Tokens
-- **Method & Path**: `POST /auth/login`
-- **Quyền hạn**: Public
-- **Request Body**:
-  ```json
-  {
-    "email": "user@example.com",
-    "password": "StrongPassword123!"
-  }
-  ```
-- **Response (200 OK)**:
-  ```json
-  {
-    "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-    "refresh_token": "def50200a7b4...",
-    "token_type": "bearer",
-    "expires_in": 86400,
-    "user": {
-      "id": "a5e8c1b2-...",
-      "email": "user@example.com",
-      "role": "CONSUMER",
-      "full_name": "Nguyễn Văn A"
+### 1.2. Đăng nhập, Làm mới Token & Hồ sơ Người dùng
+- **Đăng nhập**: `POST /auth/login` (Public — chấp nhận cả `application/json` và `application/x-www-form-urlencoded` OAuth2 Form). Trả **`403 Forbidden`** nếu tài khoản có `is_active = false`.
+  - **Response (200 OK)**:
+    ```json
+    {
+      "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+      "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+      "token_type": "bearer",
+      "expires_in": 3600,
+      "user": {
+        "id": "a5e8c1b2-...",
+        "email": "user@example.com",
+        "role": "CONSUMER",
+        "full_name": "Nguyễn Văn A"
+      }
     }
-  }
-  ```
+    ```
+  - `access_token` mặc định 60 phút (`ACCESS_TOKEN_EXPIRE_MINUTES=60`); `refresh_token` mặc định 7 ngày (`REFRESH_TOKEN_EXPIRE_DAYS=7`).
+- **Làm mới Access Token**: `POST /auth/refresh` với body `{"refresh_token": "..."}` → trả cặp token mới (`200 OK`), hoặc `401 Unauthorized` nếu token hết hạn/không hợp lệ/tài khoản bị khóa.
+- **Thông tin tài khoản hiện tại**: `GET /users/me` (Authenticated).
+- **Hồ sơ Khẩu vị & Dị ứng (AI-2 Safety Profile)**:
+  - `GET /users/me/preferences` & `PUT /users/me/preferences` (**chỉ `CONSUMER`** — `403` với vai trò khác).
+  - Request Body (`PUT`, JSON `UserPreferenceUpdate`): `{"preferred_categories": ["RICE", "NOODLES"], "dietary_preference": "NONE", "excluded_allergens": ["PEANUTS", "CRUSTACEANS"], "max_budget": 45000}` (gửi `"max_budget": null` để xóa hạn mức ngân sách; mã dị ứng chuẩn hóa theo 14 nhóm EU FIC).
 
 ### 1.3. Đăng ký Cửa hàng & Nộp Chứng nhận ATVSTP (Store KYC Onboarding)
 - **Method & Path**: `POST /stores/onboard`
 - **Quyền hạn**: `STORE_PARTNER`
+- **Ghi chú nghiệp vụ**: Bắt buộc tọa độ GPS (`latitude`/`longitude`) và URL hợp lệ `http://`/`https://` cho `kyc_license_url`/`avatar_url`. Nếu cửa hàng trước đó bị `REJECTED`, gọi lại `POST /stores/onboard` sẽ **cập nhật trực tiếp tại chỗ bản ghi cũ** về trạng thái `PENDING` (giữ nguyên `store_id`).
+- **Endpoint liên quan**: `GET /stores/me` (`STORE_PARTNER`), `GET /stores/{store_id}` (Public, chỉ quán `APPROVED`), `GET /admin/stores/pending` (`ADMIN`).
 - **Request Body**:
   ```json
   {
@@ -87,29 +86,22 @@
   {
     "id": "e4f8d2a1-3c4b-5a6d-7e8f-9a0b1c2d3e4f",
     "name": "Tiệm Bánh Mì & Cơm Trưa Sài Gòn",
-    "kyc_status": "PENDING",
-    "message": "Hồ sơ đối tác đã gửi thành công và đang chờ Quản trị viên duyệt chứng nhận ATVSTP."
+    "kyc_status": "PENDING"
   }
   ```
 
 ### 1.4. Admin Duyệt Hồ sơ Đối tác (Admin KYC Verification)
 - **Method & Path**: `PATCH /admin/stores/{store_id}/review`
 - **Quyền hạn**: `ADMIN`
+- **Quy tắc ràng buộc**: Khi `decision == "REJECTED"`, trường `reject_reason` **bắt buộc không rỗng** (`422` nếu thiếu/chỉ khoảng trắng), đồng thời hệ thống tự động chuyển toàn bộ món đang `ACTIVE` của cửa hàng đó sang `INACTIVE`.
 - **Request Body**:
   ```json
   {
-    "decision": "APPROVED",  // "APPROVED" | "REJECTED"
+    "decision": "APPROVED",
     "reject_reason": null
   }
   ```
-- **Response (200 OK)**:
-  ```json
-  {
-    "store_id": "e4f8d2a1-...",
-    "kyc_status": "APPROVED",
-    "reviewed_at": "2026-10-14T22:35:00Z"
-  }
-  ```
+- **Response (200 OK)**: Trả về đối tượng `StoreResponse` đã cập nhật `kyc_status` và `kyc_reject_reason`.
 
 ---
 
@@ -252,13 +244,13 @@
 
 ### 4.1. AI Feature 1: Trợ lý Bóc tách Đa phương thức & Rà soát Dị ứng 2 Tầng (Batch Quick-Post NLP)
 - **Method & Path**: `POST /ml/parse-dish-nlp`
-- **Quyền hạn**: `STORE_PARTNER`
-- **Content-Type**: `multipart/form-data` hoặc `application/json`
-- **Request Parameters / Body**:
-  - `audio_file`: *(Tùy chọn)* File ghi âm giọng nói định dạng `.m4a`, `.mp3`, `.wav`.
-  - `raw_text`: *(Tùy chọn)* Đoạn hội thoại tự do: *"Còn 5 cơm sườn chả, 3 bún thịt nướng xả từ giờ đến 3h chiều nhé"*.
-  - `current_server_time`: ISO 8601 server timestamp (VD: `2026-10-16T13:55:00+07:00`).
-- **Response (200 OK - Pydantic `QuickPostExtractionResponse`)**:
+- **Quyền hạn**: `STORE_PARTNER` có cửa hàng KYC **`APPROVED`** (`403` nếu chưa duyệt).
+- **Content-Type**: `multipart/form-data`
+- **Form Fields**:
+  - `audio_file`: *(Tùy chọn)* File ghi âm giọng nói định dạng `.m4a`, `.mp3`, `.wav`, `.webm` (tối đa **10 MB**; các định dạng ngoài danh sách như `.ogg` trả `415`).
+  - `raw_text`: *(Tùy chọn)* Đoạn hội thoại tự do: *"Còn 5 cơm sườn chả, 3 bún thịt nướng xả từ giờ đến 3h chiều nhé"*. (Bắt buộc cung cấp ít nhất `audio_file` hoặc `raw_text`).
+  - *Mốc thời gian*: Hệ thống tự động lấy **đồng hồ máy chủ Việt Nam (`Asia/Ho_Chi_Minh`)**, bỏ qua đồng hồ phía client. Khi Gemini gián đoạn/timeout hoặc thiếu API key, endpoint trả **`503 Service Unavailable`** để UI chuyển mượt sang tab nhập tay.
+- **Response (200 OK - Pydantic `QuickPostExtractionResponse`, kèm Spec 008 Deterministic Verifier)**:
   ```json
   {
     "pickup_start": "13:55:00",
@@ -268,39 +260,28 @@
         "matched_menu_id": "m1a2b3c4-...",
         "dish_name": "Cơm sườn bì chả",
         "quantity": 5,
-        "original_price": 45000.0,
+        "original_price": 45000,
         "override_discounted_price": null,
         "allergens": [
           {
             "allergen": "Eggs (Trứng)",
             "risk_level": "HIGH",
             "source": "INFERRED",
-            "reason": "Chả chưng có chứa trứng theo công thức truyền thống Việt"
+            "reason": "Chả chưng có chứa trứng theo công thức truyền thống Việt",
+            "evidence_span": "cơm sườn chả",
+            "verification_status": "VERIFIED_INFERRED"
           },
           {
             "allergen": "Fish (Cá/Nước mắm)",
             "risk_level": "HIGH",
             "source": "INFERRED",
-            "reason": "Nước mắm ăn kèm có nguồn gốc từ cá"
+            "reason": "Nước mắm ăn kèm có nguồn gốc từ cá",
+            "evidence_span": "cơm sườn chả",
+            "verification_status": "VERIFIED_INFERRED"
           }
         ],
-        "dietary_notes": ["Có mỡ hành (Allium)", "Có dưa chua"]
-      },
-      {
-        "matched_menu_id": "b5c6d7e8-...",
-        "dish_name": "Bún thịt nướng",
-        "quantity": 3,
-        "original_price": 40000.0,
-        "override_discounted_price": 20000.0,
-        "allergens": [
-          {
-            "allergen": "Peanuts (Đậu phộng)",
-            "risk_level": "HIGH",
-            "source": "INFERRED",
-            "reason": "Bún thịt nướng rắc đậu phộng rang"
-          }
-        ],
-        "dietary_notes": ["Có hành phi", "Có đậu phộng"]
+        "dietary_notes": ["Có mỡ hành (Allium)", "Có dưa chua"],
+        "missing_fields_warning": []
       }
     ]
   }
@@ -309,40 +290,46 @@
 ### 4.2. AI Feature 2: Gợi ý Món ăn Thông minh Cá nhân hóa (Smart Food Recommendation)
 - **Method & Path**: `GET /recommendations/personalized`
 - **Quyền hạn**: `CONSUMER`
-- **Query Parameters**: `lat`, `lng`, `limit` (mặc định: `3`)
-- **Thuật toán**: SQL PostGIS Hard Filter loại trừ 100% dị ứng của người dùng $\rightarrow$ Multi-Factor Heuristic Scoring:
-  $$\text{Score} = (0.40 \times \text{Proximity}) + (0.30 \times \text{Discount Depth \& Time Urgency}) + (0.30 \times \text{Taste Profile Match})$$
-  $\rightarrow$ Gemini 2.5 Flash sinh lý do thuyết phục ngắn gọn (20–30 từ).
-- **Response (200 OK)**:
+- **Query Parameters**: `lat`, `lng`, `radius_km` (mặc định `3.0`, hỗ trợ `1.0`–`10.0`), `top_k` (mặc định `3`, tối đa `10`).
+- **Thuật toán**: Layer 1 SQL `WHERE NOT EXISTS` tại `recommendation_repo.py` loại trừ 100% dị ứng trên cả `dishes.allergens` và `menu_items.base_allergens` $\rightarrow$ Layer 2 Multi-Factor Heuristic Scoring (`0.40 Proximity + 0.30 Discount/Urgency (ưu tiên 45 phút cuối) + 0.30 Taste`) $\rightarrow$ Layer 3 Gemini 2.5 Flash sinh `ai_justification` (cache Redis 300s, fallback tất định bật cờ `is_fallback: true` khi Gemini gián đoạn).
+- **Response (200 OK - `PersonalizedRecommendationResponse`)**:
   ```json
   {
-    "recommendations": [
+    "items": [
       {
         "dish_id": "d7a1b3c9-...",
         "dish_name": "Phở gà ta đùi xé",
+        "store_id": "e4f8d2a1-...",
         "store_name": "Quán Phở Bắc 1985",
         "distance_meters": 350.0,
         "current_price": 18000.0,
         "original_price": 55000.0,
         "discount_percent": 67,
         "is_urgent_deal": true,
-        "ai_justification": "Gợi ý cho bạn: Bạn thường xuyên thích các món súp mì nóng vào buổi trưa. Quán Phở Bắc cách 350m đang cung cấp ưu đãi thanh lý 67% chỉ với 18.000 VND, còn 2 phần đến 13:30 — cam kết hoàn toàn không chứa đậu phộng theo sở thích của bạn!"
+        "ai_justification": "Phù hợp khẩu vị món nước của bạn, quán cách 350m đang giảm 67% chỉ còn 18.000đ và an toàn với hồ sơ dị ứng."
       }
-    ]
+    ],
+    "total": 1,
+    "user_location": {"lat": 10.7769, "lng": 106.7009},
+    "radius_km": 3.0,
+    "is_fallback": false
   }
   ```
 
 ### 4.3. Tìm kiếm Ngữ nghĩa Hội thoại (Conversational Semantic Search)
 - **Method & Path**: `POST /dishes/search-semantic`
-- **Quyền hạn**: Public
+- **Quyền hạn**: **Fail-closed `OptionalUser`** — không gửi header `Authorization` cho phép khách vãng lai tìm kiếm ẩn danh (`200 OK`); nếu có header `Authorization` nhưng token hết hạn/sai định dạng → trả **`401 Unauthorized`** (để FE refresh, không bao giờ lặng lẽ bỏ qua hồ sơ dị ứng); tài khoản bị khóa → **`403 Forbidden`**.
 - **Request Body**:
   ```json
   {
     "query": "Tìm cho tôi một món súp ấm áp dễ chịu dưới 30k ở gần đây",
-    "latitude": 10.7769,
-    "longitude": 106.7009
+    "lat": 10.7769,
+    "lng": 106.7009,
+    "radius_km": 3.0,
+    "top_k": 10
   }
   ```
+- **Response (200 OK - `SemanticSearchResponse`)**: `{ "items": [...], "total": ..., "extracted_filters": {...}, "is_fallback": false }`.
 
 ---
 
@@ -356,22 +343,29 @@
   {
     "dish_id": "d7a1b3c9-...",
     "quantity": 1,
-    "payment_method": "VNPAY"  // "VNPAY" | "COD"
+    "payment_method": "VNPAY"
   }
   ```
-- **Response (201 Created)**:
+- **Response (201 Created - `OrderResponse`)**:
   ```json
   {
-    "order_id": "8b7e2c14-...",
+    "id": "8b7e2c14-...",
     "order_code": "EB-20261016-9981",
-    "total_amount": 22000.0,
+    "total_amount": "22000.00",
     "status": "CONFIRMED",
+    "payment_method": "VNPAY",
     "payment_status": "PENDING",
-    "co2_saved_kg": 2.5,
-    "green_points_to_earn": 50,
+    "co2_saved_kg": "2.50",
+    "green_points_earned": 25,
+    "has_reviewed": false,
     "pickup_deadline": "2026-10-16T15:00:00Z"
   }
   ```
+- **Các Endpoint quản lý đơn hàng khác**:
+  - `GET /orders/me` (`CONSUMER`): Danh sách đơn của tôi (kèm `has_reviewed`).
+  - `GET /orders/store/{store_id}` (`STORE_PARTNER` chính chủ): Danh sách đơn của cửa hàng (`qr_token` luôn bị ẩn).
+  - `GET /orders/{order_id}` (`CONSUMER` chính chủ / `STORE_PARTNER` chính chủ / `ADMIN`): Chi tiết đơn (`qr_token` ẩn khỏi `STORE_PARTNER`, `ADMIN` và đơn `VNPAY` chưa `PAID`).
+  - `PATCH /orders/{order_id}/cancel` (`CONSUMER` chính chủ): Hủy đơn và hoàn trả tồn kho. **Chặn hủy đơn đã thanh toán (`payment_status == PAID`) bằng `409 Conflict`**.
 
 ---
 
@@ -379,82 +373,58 @@
 
 ### 6.1. Khởi tạo URL Thanh toán VNPay (Generate VNPay Payment URL)
 - **Method & Path**: `POST /payments/vnpay/create-url`
-- **Quyền hạn**: `CONSUMER`
-- **Request Body**:
-  ```json
-  {
-    "order_id": "8b7e2c14-...",
-    "bank_code": "VNPAYQR"  // Tuỳ chọn: "VNPAYQR", "NCB", "VCOMBANK"...
-  }
-  ```
+- **Quyền hạn**: `CONSUMER` (chính chủ đơn hàng `VNPAY` đang `PENDING`)
+- **Query Parameters**: `order_id` (UUID bắt buộc), `bank_code` (tùy chọn: `VNPAYQR`, `NCB`...). Trả **`410 Gone`** nếu đơn đã quá `pickup_deadline`, **`503 Service Unavailable`** nếu thiếu cấu hình VNPay.
 - **Response (200 OK)**:
   ```json
   {
-    "payment_url": "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_Amount=2200000&vnp_Command=pay&vnp_CreateDate=20261016140500&vnp_CurrCode=VND&vnp_IpAddr=127.0.0.1&vnp_Locale=vn&vnp_OrderInfo=Thanh+toan+don+hang+EB-20261016-9981&vnp_OrderType=food&vnp_ReturnUrl=...&vnp_TmnCode=...&vnp_TxnRef=...&vnp_Version=2.1.0&vnp_SecureHash=7f6a..."
+    "payment_url": "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_Amount=2200000&...",
+    "txn_ref": "EB-20261016-9981"
   }
   ```
 
-### 6.2. Webhook IPN Server-to-Server từ VNPay (Idempotent Webhook Handler)
-- **Method & Path**: `GET /payments/vnpay/ipn`
-- **Quyền hạn**: Public (Được bảo vệ bởi chữ ký bí mật HMAC-SHA512 `vnp_SecureHash`)
-- **Query Parameters**: Nhận toàn bộ query parameters chuẩn từ VNPay (`vnp_TxnRef`, `vnp_Amount`, `vnp_ResponseCode`, `vnp_TransactionNo`, `vnp_SecureHash`...)
-- **Quy trình xử lý**:
-  1. Kiểm tra chữ ký HMAC-SHA512.
-  2. Kiểm tra Idempotent: Giao dịch đã xử lý chưa.
-  3. Cập nhật `orders.payment_status = 'PAID'`.
-- **Response**:
-  ```json
-  {
-    "RspCode": "00",
-    "Message": "Confirm Success"
-  }
-  ```
+### 6.2. Webhook IPN & Return URL từ VNPay
+- **IPN Webhook**: `GET /payments/vnpay/ipn` (Public, bảo vệ bởi HMAC-SHA512 `vnp_SecureHash`)
+  - Xác thực HMAC-SHA512 (`"97"` nếu sai), kiểm tra `vnp_TmnCode`, tìm đơn (`"01"` nếu không tồn tại), đối soát `vnp_Amount` (`"04"` nếu sai lệch), kiểm tra `vnp_TransactionStatus`, khóa phân tán Redis (`"99"` nếu khóa đang bận), xử lý idempotent (`"02"` nếu đơn đã `PAID`), cập nhật `orders.payment_status = 'PAID'` và trả `{"RspCode": "00", "Message": "Confirm Success"}`.
+- **Return Verification**: `GET /payments/vnpay/return` (xác thực chữ ký cho trang kết quả frontend `/orders/vnpay-return` — kèm alias `/payment/vnpay-return`).
 
 ---
 
 ## 7. Feature 7: Dynamic HMAC-SHA256 Single-Use QR Token & In-Store Web Scanner
 
-### 7.1. Lấy Mã QR Nhận Món Động (Dynamic HMAC-SHA256 Token)
-- **Method & Path**: `GET /orders/{order_id}/qr-token`
-- **Quyền hạn**: `CONSUMER` (Chính chủ đơn hàng)
+### 7.1. Cấp / Xoay vòng Mã QR Nhận Món Động (Dynamic HMAC-SHA256 Token)
+- **Method & Path**: `POST /orders/{order_id}/qr`
+- **Quyền hạn**: `CONSUMER` (chính chủ đơn `CONFIRMED`/`READY_FOR_PICKUP`; yêu cầu `payment_status == PAID` đối với đơn `VNPAY`).
+- **Cơ chế bảo mật**: Hạn hiệu lực chặn trần `min(pickup_deadline, now + 60m)` (tự xoay vòng tại chỗ nếu token cũ đã hết hạn mà chưa dùng); CSDL chỉ lưu `SHA-256(HMAC)` tại `qr_tokens.token_hash`.
 - **Response (200 OK)**:
   ```json
   {
+    "order_id": "8b7e2c14-...",
     "order_code": "EB-20261016-9981",
-    "qr_token": "ecobite://pickup?oid=8b7e2c14&nonce=7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d&deadline=1760626800&sig=9f3d5c6b7a8e...",
+    "qr_payload": "ecobite:v1:8b7e2c14-...:...",
     "expires_at": "2026-10-16T15:00:00Z"
   }
   ```
 
 ### 7.2. Chủ Quán Dùng Camera Web Quét Xác Nhận Đơn (In-Store Camera Scanner)
 - **Method & Path**: `POST /orders/verify-qr`
-- **Quyền hạn**: `STORE_PARTNER`
+- **Quyền hạn**: `STORE_PARTNER` (chính chủ cửa hàng của đơn hàng)
 - **Request Body**:
   ```json
   {
-    "qr_token": "ecobite://pickup?oid=8b7e2c14&nonce=7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d&deadline=1760626800&sig=9f3d5c6b7a8e..."
+    "qr_payload": "ecobite:v1:8b7e2c14-...:..."
   }
   ```
-- **Response (200 OK)**:
-  ```json
-  {
-    "success": true,
-    "order_code": "EB-20261016-9981",
-    "status": "COMPLETED",
-    "points_awarded": 50,
-    "co2_saved_kg": 2.5,
-    "message": "Xác thực chữ ký hợp lệ! Đã giao món ăn thành công và cộng 50 Điểm Xanh cho khách."
-  }
-  ```
+- **Response (200 OK)**: Trả về đơn hàng đã hoàn tất (`status: "COMPLETED"`, `payment_status: "PAID"`), đánh dấu nguyên tử `qr_tokens.is_used = true` và tự động cộng **`+25 Điểm Xanh / suất`** (`10 điểm/kg CO₂`) cho người mua.
 
 ---
 
 ## 8. Feature 8: Verified Reviews, Green Points & Environmental Impact Tracker
 
 ### 8.1. Đánh giá Món ăn Sau Khi Nhận (Verified Reviews)
-- **Method & Path**: `POST /orders/{order_id}/review`
-- **Quyền hạn**: `CONSUMER` (Đơn hàng phải ở trạng thái `COMPLETED`)
-- **Request Body**:
+- **Tạo đánh giá**: `POST /orders/{order_id}/review` (`CONSUMER`, đơn hàng phải ở trạng thái `COMPLETED`, mỗi đơn tối đa 1 đánh giá — trùng trả `409`).
+- **Xem đánh giá của quán**: `GET /stores/{store_id}/reviews` (Public).
+- **Request Body (`POST`)**:
   ```json
   {
     "rating": 5,
@@ -467,33 +437,40 @@
 ### 8.2. Tra cứu Số Dư Điểm Xanh & Lượng Phát Thải $CO_2$ Cắt Giảm
 - **Method & Path**: `GET /green-points/me`
 - **Quyền hạn**: `CONSUMER`
+- **Công thức**: Thưởng **`+25 Điểm Xanh / suất`** (`10 điểm/kg CO₂`, mỗi suất cứu `2.5 kg CO₂e`); danh hiệu Eco-Rank tính độc lập từ tổng CO₂ với hệ số `CO2_KG_TO_SCORE_FACTOR = 20`.
 - **Response (200 OK)**:
   ```json
   {
     "balance_points": 350,
-    "total_co2_saved_kg": 17.5,
+    "total_co2_saved_kg": "17.50",
     "total_meals_saved": 7,
     "rank_title": "Chiến Binh Xanh (Eco Hero)",
     "recent_ledger": [
       {
-        "points": +50,
-        "action": "ORDER_RESCUE",
-        "co2_saved_kg": 2.5,
+        "points_change": 25,
+        "balance_after": 350,
+        "action_type": "ORDER_RESCUE",
+        "co2_saved_kg": "2.50",
         "created_at": "2026-10-16T14:30:00Z"
       }
     ]
   }
   ```
 
-### 8.3. Đổi Điểm Xanh Lấy Voucher Giảm Giá
-- **Method & Path**: `POST /vouchers/{voucher_id}/redeem`
-- **Quyền hạn**: `CONSUMER`
+### 8.3. Danh mục & Đổi Điểm Xanh Lấy Voucher Giảm Giá
+- `GET /vouchers` (Public/Authenticated): Danh sách voucher đang mở đổi.
+- `GET /vouchers/me` (`CONSUMER`): Kho voucher đã đổi của tôi.
+- `POST /vouchers/{voucher_id}/redeem` (`CONSUMER`): Trừ điểm nguyên tử (kèm Redis lock) và cấp mã voucher.
 - **Response (200 OK)**:
   ```json
   {
-    "voucher_code": "GREEN-20K-X98A",
-    "discount_amount": 20000.0,
+    "user_voucher_id": "uv-123...",
+    "voucher_id": "v-123...",
+    "voucher_code": "GREENHERO20K",
+    "title": "Giảm 20.000đ",
+    "discount_amount": "20000.00",
     "points_deducted": 200,
-    "remaining_balance": 150
+    "remaining_balance": 150,
+    "claimed_at": "2026-10-16T14:35:00Z"
   }
   ```

@@ -283,6 +283,24 @@ class TestPaymentServiceIPNProcessing:
             assert "Invalid signature" in result["Message"]
 
     @pytest.mark.asyncio
+    async def test_process_vnpay_ipn_order_not_found_returns_01(self) -> None:
+        """R-11: Unknown vnp_TxnRef returns VNPay v2.1.0 official RspCode '01'."""
+        mock_db = AsyncMock()
+        service = PaymentService(mock_db)
+        service.orders.get_by_order_code = AsyncMock(return_value=None)
+
+        params = {
+            "vnp_TxnRef": "EB-UNKNOWN-ORDER",
+            "vnp_Amount": "1000000",
+            "vnp_ResponseCode": "00",
+        }
+        with patch("app.services.payment_service.settings.VNP_HASH_SECRET", "test_secret"):
+            params["vnp_SecureHash"] = service._generate_vnpay_hash(params)
+            result = await service.process_vnpay_ipn(params)
+
+        assert result == {"RspCode": "01", "Message": "Order not found"}
+
+    @pytest.mark.asyncio
     async def test_process_vnpay_ipn_amount_mismatch(self) -> None:
         """Test IPN processing rejects amount mismatch."""
         mock_db = AsyncMock()

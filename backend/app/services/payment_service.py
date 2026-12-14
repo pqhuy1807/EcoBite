@@ -218,15 +218,15 @@ class PaymentService:
 
         VNPay RspCode meanings:
             "00": Success - transaction verified and processed
-            "01": Missing vnp_TxnRef
+            "01": Order not found / Missing vnp_TxnRef
             "02": Duplicate transaction (already processed)
             "04": Amount mismatch
-            "09": Invalid order ID
             "15": Invalid IP address
             "24": User cancelled
             "51": Insufficient funds
             "77": Invalid card information
             "97": Invalid signature (HMAC-SHA512 verification failed)
+            "99": Other errors / transaction in progress (retry)
         """
         # 1. Check required vnp_TxnRef
         txn_ref = query_params.get("vnp_TxnRef")
@@ -279,7 +279,7 @@ class PaymentService:
 
         if order is None:
             logger.warning("IPN for non-existent order txn_ref=%s", txn_ref)
-            return {"RspCode": "09", "Message": "Order not found"}
+            return {"RspCode": "01", "Message": "Order not found"}
 
         # 5. Check amount matches
         if order.total_amount != amount_vnd:

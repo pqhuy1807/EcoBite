@@ -25,11 +25,8 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/auth/login
 DBSession = Annotated[AsyncSession, Depends(get_db)]
 
 
-async def get_current_user(
-    db: DBSession,
-    token: Annotated[str, Depends(oauth2_scheme)],
-) -> User:
-    """Resolve the User from a Bearer JWT (`sub` = user id)."""
+async def _resolve_user_from_token(db: AsyncSession, token: str) -> User:
+    """Validate a Bearer access JWT and return the active User or raise 401/403."""
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
@@ -43,7 +40,7 @@ async def get_current_user(
         raise credentials_exception from None
     if token_type != "access":
         raise credentials_exception
-    if raw_subject is None:
+    if not isinstance(raw_subject, str):
         raise credentials_exception
     try:
         user_id = uuid.UUID(raw_subject)
@@ -61,6 +58,14 @@ async def get_current_user(
     return user
 
 
+async def get_current_user(
+    db: DBSession,
+    token: Annotated[str, Depends(oauth2_scheme)],
+) -> User:
+    """Resolve the User from a Bearer JWT (`sub` = user id)."""
+    return await _resolve_user_from_token(db, token)
+
+
 # Resolvable only after get_current_user is defined (Annotated evaluates eagerly).
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
@@ -69,31 +74,29 @@ async def get_optional_current_user(
     db: DBSession,
     request: Request,
 ) -> User | None:
-    """Resolve the User from a Bearer JWT if present; return None otherwise.
+    """Resolve the User from a Bearer JWT if present; fail-closed on invalid tokens.
 
-    Unlike ``get_current_user``, missing or invalid credentials do not raise
-    401 — this is used for endpoints that work for both anonymous and
-    authenticated users (e.g. semantic search).
+    - No ``Authorization`` header: return ``None`` (anonymous guest access).
+    - ``Authorization`` header provided: validate identically to
+      ``get_current_user`` (401 on invalid/expired/unknown token, 403 on
+      inactive user) so expired credentials never silently degrade to
+      unfiltered guest results.
     """
     authorization = request.headers.get("Authorization")
-    if not authorization or not authorization.startswith("Bearer "):
-        return None
-    token = authorization[len("Bearer ") :]
-    try:
-        payload = security.decode_access_token(token)
-        if payload.get("type") != "access":
-            return None
-        raw_subject = payload.get("sub")
-        if raw_subject is None:
-            return None
-        user_id = uuid.UUID(raw_subject)
-    except (JWTError, ValueError):
+    if authorization is None:
         return None
 
-    user = await user_service.get_user_by_id(db, user_id)
-    if user is None or not user.is_active:
-        return None
-    return user
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    scheme, _, raw_token = authorization.partition(" ")
+    token = raw_token.strip()
+    if scheme.lower() != "bearer" or not token:
+        raise credentials_exception
+
+    return await _resolve_user_from_token(db, token)
 
 
 OptionalUser = Annotated[User | None, Depends(get_optional_current_user)]

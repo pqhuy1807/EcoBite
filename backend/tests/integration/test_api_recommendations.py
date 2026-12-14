@@ -1,7 +1,7 @@
 """Integration tests for AI Feature 2 recommendation endpoints."""
 
 import time as _time
-from datetime import time
+from datetime import time, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import uuid4
@@ -9,10 +9,11 @@ from uuid import uuid4
 import pytest
 from httpx import AsyncClient
 
+from app.core.security import create_access_token, create_refresh_token
 from app.models.dish import Dish, DishStatus
 from app.models.menu_item import DietaryType, ItemCategory
 from app.models.store import KycStatus, Store
-from app.models.user import UserRole
+from app.models.user import User, UserRole
 from app.repositories import preference_repo
 from app.repositories.store_repo import format_point_wkt
 from app.services import recommendation_service as recommendation_service_module
@@ -182,6 +183,7 @@ async def test_personalized_excludes_allergens_and_ranks(
     )
     assert response.status_code == 200, response.text
     body = response.json()
+    assert body["is_fallback"] is True
     names = {item["name"] for item in body["items"]}
     assert seeded["safe_name"] in names
     assert seeded["unsafe_name"] not in names
@@ -237,6 +239,7 @@ async def test_semantic_search_excludes_allergens(
     )
     assert response.status_code == 200, response.text
     body = response.json()
+    assert body["is_fallback"] is True
     names = {item["name"] for item in body["items"]}
     assert seeded["safe_name"] in names
     assert seeded["unsafe_name"] not in names
@@ -255,8 +258,12 @@ async def test_semantic_search_excludes_allergens(
 
 
 @pytest.mark.asyncio
-async def test_semantic_search_anonymous_returns_200(client: AsyncClient) -> None:
-    """Anonymous semantic search must return 200 (optional auth, fail-closed)."""
+async def test_semantic_search_anonymous_returns_200(
+    client: AsyncClient,
+    db_session: Any,
+) -> None:
+    """Anonymous semantic search without Authorization header returns 200 (guest mode)."""
+    await _seed_consumer_with_dishes(db_session)
     response = await client.post(
         "/api/v1/dishes/search-semantic",
         json={"query": "com bo", "lat": 10.77, "lng": 106.70, "radius_km": 3},
@@ -267,6 +274,71 @@ async def test_semantic_search_anonymous_returns_200(client: AsyncClient) -> Non
     assert "total" in body
     assert "extracted_filters" in body
     assert "is_fallback" in body
+
+
+@pytest.mark.asyncio
+async def test_semantic_search_invalid_or_expired_token_returns_401_fail_closed(
+    client: AsyncClient,
+    consumer: dict[str, Any],
+    db_session: Any,
+) -> None:
+    """Fail-closed auth (R-02): bad/expired/refresh/unknown tokens must raise 401, never guest."""
+    await _seed_consumer_with_dishes(db_session)
+    await preference_repo.create_or_update(
+        db_session,
+        consumer["user"].id,
+        excluded_allergens=["PEANUTS"],
+    )
+    payload = {"query": "goi cuon", "lat": 10.77, "lng": 106.70, "radius_km": 3}
+
+    expired_token = create_access_token(consumer["user"].id, expires_delta=timedelta(seconds=-10))
+    refresh_token = create_refresh_token(consumer["user"].id)
+    unknown_user_token = create_access_token(uuid4())
+
+    invalid_headers = [
+        {"Authorization": "Bearer bad-token"},
+        {"Authorization": f"Bearer {expired_token}"},
+        {"Authorization": f"Bearer {refresh_token}"},
+        {"Authorization": f"Bearer {unknown_user_token}"},
+        {"Authorization": "Basic dXNlcjpwYXNz"},
+        {"Authorization": "Bearer "},
+    ]
+    for headers in invalid_headers:
+        response = await client.post(
+            "/api/v1/dishes/search-semantic",
+            headers=headers,
+            json=payload,
+        )
+        assert (
+            response.status_code == 401
+        ), f"Expected 401 for {headers}, got {response.status_code}"
+        assert response.headers.get("www-authenticate") == "Bearer"
+
+
+@pytest.mark.asyncio
+async def test_semantic_search_inactive_user_returns_403_fail_closed(
+    client: AsyncClient,
+    db_session: Any,
+) -> None:
+    """Fail-closed auth (R-02): deactivated user token must return 403 Inactive user."""
+    inactive_user = User(
+        email=f"inactive-{uuid4().hex[:8]}@ecobite.vn",
+        hashed_password="not-used",
+        full_name="Inactive Consumer",
+        role=UserRole.CONSUMER,
+        is_active=False,
+    )
+    db_session.add(inactive_user)
+    await db_session.commit()
+
+    token = create_access_token(inactive_user.id)
+    response = await client.post(
+        "/api/v1/dishes/search-semantic",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"query": "com bo", "lat": 10.77, "lng": 106.70, "radius_km": 3},
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Inactive user"
 
 
 # --------------------------------------------------------------------------- #

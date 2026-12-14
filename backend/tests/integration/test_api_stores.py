@@ -250,6 +250,48 @@ async def test_admin_review_requires_valid_decision(
     assert response.status_code == 422
 
 
+async def test_admin_review_rejected_without_reason_returns_422(
+    client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    """R-08: Từ chối KYC (REJECTED) thiếu hoặc để trống reject_reason phải trả về 422."""
+    partner_token = await _register_and_login(
+        client, "partner_noreason@ecobite.vn", "store_partner", db_session=db_session
+    )
+    admin_token = await _register_and_login(
+        client, "admin_noreason@ecobite.vn", "admin", db_session=db_session
+    )
+
+    onboard_resp = await client.post(
+        "/api/v1/stores/onboard",
+        json={
+            "name": "Quán Thiếu Lý Do",
+            "address": "3 Bến Chợ, Q.5, TP.HCM",
+            "latitude": 10.7581,
+            "longitude": 106.6651,
+        },
+        headers={"Authorization": f"Bearer {partner_token}"},
+    )
+    store_id = onboard_resp.json()["id"]
+
+    invalid_payloads = [
+        {"decision": "REJECTED"},
+        {"decision": "REJECTED", "reject_reason": None},
+        {"decision": "REJECTED", "reject_reason": "   "},
+        {"kyc_status": "REJECTED", "kyc_reject_reason": ""},
+    ]
+    for payload in invalid_payloads:
+        response = await client.patch(
+            f"/api/v1/admin/stores/{store_id}/review",
+            json=payload,
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert (
+            response.status_code == 422
+        ), f"Expected 422 for {payload}, got {response.status_code}"
+        assert "Vui lòng cung cấp lý do từ chối hồ sơ KYC" in response.text
+
+
 # ==============================================================================
 # GET /api/v1/stores/me
 # ==============================================================================

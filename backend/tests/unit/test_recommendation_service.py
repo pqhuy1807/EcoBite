@@ -47,10 +47,12 @@ class _FakeGeminiClient:
         self._exc = exc
         self.calls = 0
         self.last_model: str | None = None
+        self.last_contents: str | None = None
 
     async def generate_content(self, *, model: str, contents: str, config: Any) -> Any:  # noqa: ANN401
         self.calls += 1
         self.last_model = model
+        self.last_contents = contents
         if self._exc is not None:
             raise self._exc
         return _FakeGeminiResponse(self._parsed)
@@ -267,6 +269,7 @@ async def test_get_personalized_gemini_fallback_on_error(db_session: AsyncSessio
     )
 
     assert len(result["items"]) == 1
+    assert result["is_fallback"] is True
     assert result["items"][0]["name"] == "Com fallback"
     assert result["items"][0]["ai_justification"]
     assert "Com fallback" in result["items"][0]["ai_justification"]
@@ -291,6 +294,7 @@ async def test_get_personalized_gemini_invalid_schema_fallback(db_session: Async
     )
 
     assert len(result["items"]) == 1
+    assert result["is_fallback"] is True
     assert result["items"][0]["ai_justification"]
 
 
@@ -334,12 +338,17 @@ async def test_personalized_gemini_success_and_redis_cache_hit(
         user_id=str(user.id), lat=10.77, lng=106.70, radius_km=3.0
     )
 
+    assert first["is_fallback"] is False
+    assert second["is_fallback"] is False
     assert first["items"][0]["ai_justification"] == "Toi nay pho ga dang giam gia."
     assert second["items"][0]["ai_justification"] == first["items"][0]["ai_justification"]
     assert redis.set_calls == 1
     assert redis.ttls == [300]
     assert gemini.calls == 1
     assert gemini.last_model == recommendation_service_module.settings.GEMINI_MODEL
+    assert gemini.last_contents is not None
+    assert store.name in gemini.last_contents
+    assert "25000" in gemini.last_contents
 
 
 @pytest.mark.asyncio
@@ -365,6 +374,7 @@ async def test_personalized_gemini_timeout_uses_fallback(
     ).get_personalized(user_id=str(user.id), lat=10.77, lng=106.70)
 
     assert timed_out is False
+    assert result["is_fallback"] is True
     assert "Pho timeout" in result["items"][0]["ai_justification"]
 
 
@@ -882,3 +892,58 @@ def test_explicit_none_gemini_client_disables_configured_adapter(
 
     default_svc = RecommendationService(db_session)
     assert default_svc.gemini_client is sentinel_client
+
+
+@pytest.mark.asyncio
+async def test_personalized_sets_is_fallback_flag_and_prompt_includes_store_and_rescue_price(
+    db_session: AsyncSession,
+) -> None:
+    """R-07: is_fallback tracks live vs fallback; prompt includes store + rescue price."""
+    user = await _create_user(db_session, email="r07-prompt@ecobite.vn")
+    store = await _create_store(db_session, owner=user, lat=10.77, lng=106.70)
+    store.name = "Bếp Giải Cứu Quận 1"
+    await db_session.flush()
+
+    dish = await _create_dish(
+        db_session,
+        store=store,
+        name="Cơm gà xối mỡ",
+        original_price=Decimal("60000"),
+        override_discounted_price=Decimal("24000"),
+    )
+
+    # 1. Direct prompt check with (dish, store, score) tuple ordering
+    prompt = RecommendationService._build_justification_prompt(
+        user_pref=None,
+        candidates=[(dish, store, 0.92)],
+    )
+    assert "Bếp Giải Cứu Quận 1" in prompt
+    assert "24000" in prompt
+    assert "60000" in prompt
+
+    # 2. gemini_client=None -> is_fallback=True
+    offline_res = await RecommendationService(db_session, gemini_client=None).get_personalized(
+        user_id=str(user.id), lat=10.77, lng=106.70, radius_km=3.0
+    )
+    assert offline_res["is_fallback"] is True
+
+    # 3. Live Gemini success -> is_fallback=False and prompt sent contains store + rescue price
+    gemini = _FakeGeminiClient(
+        parsed=_JustificationBatch(
+            justifications=[
+                _DishJustification(
+                    dish_id=str(dish.id),
+                    justification="Cơm gà nóng hổi giảm sâu tại Bếp Giải Cứu Quận 1.",
+                )
+            ]
+        )
+    )
+    live_res = await RecommendationService(
+        db_session,
+        gemini_client=gemini,
+        redis_client=_FakeRedis(),
+    ).get_personalized(user_id=str(user.id), lat=10.77, lng=106.70, radius_km=3.0)
+    assert live_res["is_fallback"] is False
+    assert gemini.last_contents is not None
+    assert "Bếp Giải Cứu Quận 1" in gemini.last_contents
+    assert "24000" in gemini.last_contents
