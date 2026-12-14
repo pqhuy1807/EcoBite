@@ -44,7 +44,8 @@ All contracts below are verified against `backend/app/api/v1/endpoints/payments.
 | `403 Forbidden` | Role is not `CONSUMER` or order belongs to another user | `"The user does not have the required role"` / `"Bạn không có quyền thanh toán đơn hàng này"` |
 | `404 Not Found` | `order_id` does not exist | `"Order not found"` |
 | `409 Conflict` | `order.payment_method != VNPAY` or `order.payment_status != PENDING` | `"Chỉ đơn hàng thanh toán VNPay mới có thể tạo URL thanh toán"` / `"Đơn hàng đã được thanh toán hoặc có giao dịch thanh toán trước đó"` |
-| `410 Gone` | Order is `CANCELLED`, `EXPIRED`, or `COMPLETED` | `"Đơn hàng không còn hiệu lực để thanh toán"` |
+| `410 Gone` | Order is `CANCELLED`, `EXPIRED`, `COMPLETED`, or past `pickup_deadline` | `"Đơn hàng không còn hiệu lực để thanh toán"` |
+| `503 Service Unavailable` | VNPay configuration (`VNP_TMN_CODE` / `VNP_HASH_SECRET`) is missing | `"Cổng thanh toán VNPay chưa được cấu hình"` |
 
 ---
 
@@ -67,12 +68,13 @@ All contracts below are verified against `backend/app/api/v1/endpoints/payments.
 
 | `RspCode` | Condition | Database Effect |
 | :---: | :--- | :--- |
-| `"00"` | Valid signature & amount; `vnp_ResponseCode == "00"` | Sets `Order.payment_status = PAID`, stores VNPay metadata, creates verified `PaymentTransaction`. |
-| `"00"` | Valid signature & amount; `vnp_ResponseCode != "00"` on `PENDING` order | Creates failed `PaymentTransaction`, sets `Order.payment_status = FAILED` & `Order.status = CANCELLED`, atomically restores dish stock (`atomic_increment_quantity`). |
-| `"01"` | Missing `vnp_TxnRef` or order not found *(polish aligns unknown order from legacy `"09"` to `"01"`)* | None. |
+| `"00"` | Valid signature, `vnp_TmnCode` & amount; `vnp_ResponseCode == "00"` and `vnp_TransactionStatus == "00"` | Sets `Order.payment_status = PAID`, stores VNPay metadata, creates verified `PaymentTransaction`. |
+| `"00"` | Valid signature & amount; failure response code on `PENDING` order | Creates failed `PaymentTransaction`, sets `Order.payment_status = FAILED` & `Order.status = CANCELLED`, atomically restores dish stock (`atomic_increment_quantity`). |
+| `"01"` | Missing `vnp_TxnRef` or order not found (VNPay v2.1.0 standard) | None. |
 | `"02"` | Duplicate IPN: verified transaction already exists, or `Order.payment_status != PENDING` (already `PAID` or `FAILED`/`CANCELLED`) | None (strictly idempotent; zero double payment or double stock restore). |
 | `"04"` | Missing `vnp_Amount` or `Decimal(vnp_Amount) / 100 != order.total_amount` | None. |
-| `"97"` | Missing or invalid HMAC-SHA512 `vnp_SecureHash` | None. |
+| `"97"` | Missing or invalid HMAC-SHA512 `vnp_SecureHash`, or mismatched `vnp_TmnCode` | None. |
+| `"99"` | Redis distributed lock busy (concurrent IPN contention) or stock restore failure | None (signals VNPay to retry cleanly). |
 
 ---
 
@@ -102,7 +104,7 @@ Invalid/missing signature returns `200 OK` with `{"is_valid": false, "message": 
 - **Authorization**: `Depends(require_roles(UserRole.CONSUMER))` + order owner (`order.consumer_id == current_user.id`).
 - **Payment ↔ QR Guard (F7 Extension)**:
   - `VNPAY` + `PENDING` or `FAILED` → **`409 Conflict`**: `{"detail": "Đơn hàng VNPAY chưa hoàn tất thanh toán"}`.
-  - `VNPAY` + `PAID` or `COD` + `PENDING` (active order before `pickup_deadline`) → **`200 OK`** (`QRPayloadResponse`):
+  - `VNPAY` + `PAID` or `COD` + `PENDING` (active order before `pickup_deadline`) → **`200 OK`** (`QRPayloadResponse`, TTL capped at `min(pickup_deadline, now + 60m)`, auto-rotated in place if expired & unused, stored as `SHA-256(HMAC)` in `qr_tokens.token_hash`):
     ```json
     {
       "order_id": "8b7e2c14-...",
@@ -146,6 +148,7 @@ Invalid/missing signature returns `200 OK` with `{"is_valid": false, "message": 
       }
     }
     ```
+  *(Note: Earn rate is `+25 pts/meal = 10 pts/kg CO₂`; example above represents a 2-meal order saving `5.00 kg CO₂e` → `+50` Green Points.)*
   - Replay attempt (`is_used == True`) → **`400 Bad Request`**: `{"detail": "Mã QR đã được sử dụng trước đó!"}` (zero duplicate points/CO₂).
 
 ---

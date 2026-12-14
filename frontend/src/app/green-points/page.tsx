@@ -31,12 +31,16 @@ type ActiveTab = 'catalog' | 'my-vouchers' | 'ledger';
 
 function formatActionLabel(actionType: string): string {
     switch (actionType) {
+        case 'ORDER_RESCUE':
+            return 'Giải cứu món ăn';
         case 'ORDER_COMPLETED':
         case 'RESCUE_ORDER':
             return 'Giải cứu đơn hàng';
         case 'VOUCHER_REDEEM':
         case 'REDEEM_VOUCHER':
             return 'Đổi Voucher ưu đãi';
+        case 'SYSTEM_BONUS':
+            return 'Thưởng hệ thống EcoBite';
         case 'BONUS':
             return 'Điểm thưởng';
         default:

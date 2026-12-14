@@ -1559,9 +1559,9 @@ async def seed_data() -> None:
                 vnpay_transaction_no="14567880",
                 vnpay_bank_code="NCB",
                 co2_saved_kg=Decimal("5.00"),
-                green_points_earned=100,
+                green_points_earned=50,
             )
-            # Đơn COMPLETED của Huy (7 suất = 17.50 kg CO2, 350 Điểm Xanh - Eco Hero)
+            # Đơn COMPLETED của Huy (7 suất = 17.50 kg CO2, +175 Điểm Xanh theo 25đ/suất — Eco Hero)
             order_completed_huy = Order(
                 order_code="EB-20261101-0002",
                 consumer=consumer_3,
@@ -1579,7 +1579,7 @@ async def seed_data() -> None:
                 vnpay_transaction_no="14567881",
                 vnpay_bank_code="VNPAYQR",
                 co2_saved_kg=Decimal("17.50"),
-                green_points_earned=350,
+                green_points_earned=175,
             )
             # Đơn COMPLETED của Bích (chưa đánh giá -> mở ReviewModal ngay trên /orders)
             order_completed_bich_unreviewed = Order(
@@ -1596,7 +1596,7 @@ async def seed_data() -> None:
                 pickup_deadline=now - timedelta(days=2, hours=1),
                 completed_at=now - timedelta(days=2),
                 co2_saved_kg=Decimal("2.50"),
-                green_points_earned=50,
+                green_points_earned=25,
             )
             # Đơn COMPLETED của Bích (đã đánh giá để làm giàu trang đánh giá quán)
             order_completed_bich_reviewed = Order(
@@ -1616,7 +1616,7 @@ async def seed_data() -> None:
                 vnpay_transaction_no="14567879",
                 vnpay_bank_code="VNPAYQR",
                 co2_saved_kg=Decimal("2.50"),
-                green_points_earned=40,
+                green_points_earned=25,
             )
             db.add_all(
                 [
@@ -1714,13 +1714,13 @@ async def seed_data() -> None:
             )
             db.add_all([review_an, review_huy, review_bich])
 
-            # Green Points Ledger nhất quán với số dư của từng consumer
+            # Green Points Ledger (+25 điểm/suất = 10 điểm/kg CO2) khớp số dư từng consumer
             ledger_entries = [
                 GreenPointsLedger(
                     user=consumer_1,
                     order=None,
-                    points_change=180,
-                    balance_after=180,
+                    points_change=230,
+                    balance_after=230,
                     action_type=PointActionType.SYSTEM_BONUS,
                     co2_saved_kg=Decimal("0.00"),
                     note="Thưởng chào mừng thành viên EcoBite Xanh",
@@ -1730,7 +1730,7 @@ async def seed_data() -> None:
                     user=consumer_1,
                     order=None,
                     points_change=-100,
-                    balance_after=80,
+                    balance_after=130,
                     action_type=PointActionType.VOUCHER_REDEEM,
                     co2_saved_kg=Decimal("0.00"),
                     note="Đổi voucher ECOBITE10K (-100 Điểm Xanh)",
@@ -1739,41 +1739,61 @@ async def seed_data() -> None:
                 GreenPointsLedger(
                     user=consumer_1,
                     order=order_completed_an,
-                    points_change=100,
+                    points_change=50,
                     balance_after=180,
                     action_type=PointActionType.ORDER_RESCUE,
                     co2_saved_kg=Decimal("5.00"),
-                    note="Cộng 100 Điểm Xanh giải cứu 2 suất Cơm Sườn Bì Chả",
+                    note="Cộng 50 Điểm Xanh giải cứu 2 suất Cơm Sườn Bì Chả (25 điểm/suất)",
                     created_at=now - timedelta(days=1),
                 ),
                 GreenPointsLedger(
                     user=consumer_2,
-                    order=order_completed_bich_reviewed,
+                    order=None,
                     points_change=40,
                     balance_after=40,
+                    action_type=PointActionType.SYSTEM_BONUS,
+                    co2_saved_kg=Decimal("0.00"),
+                    note="Thưởng thành viên mới EcoBite Xanh",
+                    created_at=now - timedelta(days=4),
+                ),
+                GreenPointsLedger(
+                    user=consumer_2,
+                    order=order_completed_bich_reviewed,
+                    points_change=25,
+                    balance_after=65,
                     action_type=PointActionType.ORDER_RESCUE,
                     co2_saved_kg=Decimal("2.50"),
-                    note="Cộng 40 Điểm Xanh giải cứu 1 suất món chay",
+                    note="Cộng 25 Điểm Xanh giải cứu 1 suất món chay (25 điểm/suất)",
                     created_at=now - timedelta(days=3),
                 ),
                 GreenPointsLedger(
                     user=consumer_2,
                     order=order_completed_bich_unreviewed,
-                    points_change=50,
+                    points_change=25,
                     balance_after=90,
                     action_type=PointActionType.ORDER_RESCUE,
                     co2_saved_kg=Decimal("2.50"),
-                    note="Cộng 50 Điểm Xanh giải cứu 1 suất món chay",
+                    note="Cộng 25 Điểm Xanh giải cứu 1 suất món chay (25 điểm/suất)",
+                    created_at=now - timedelta(days=2),
+                ),
+                GreenPointsLedger(
+                    user=consumer_3,
+                    order=None,
+                    points_change=175,
+                    balance_after=175,
+                    action_type=PointActionType.SYSTEM_BONUS,
+                    co2_saved_kg=Decimal("0.00"),
+                    note="Thưởng chiến dịch Đại sứ Giải cứu Xanh",
                     created_at=now - timedelta(days=2),
                 ),
                 GreenPointsLedger(
                     user=consumer_3,
                     order=order_completed_huy,
-                    points_change=350,
+                    points_change=175,
                     balance_after=350,
                     action_type=PointActionType.ORDER_RESCUE,
                     co2_saved_kg=Decimal("17.50"),
-                    note="Cộng 350 Điểm Xanh giải cứu 7 suất Cơm Sườn Bì Chả",
+                    note="Cộng 175 Điểm Xanh giải cứu 7 suất Cơm Sườn Bì Chả (25 điểm/suất)",
                     created_at=now - timedelta(days=1),
                 ),
             ]

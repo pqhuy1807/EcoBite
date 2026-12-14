@@ -7,10 +7,10 @@
 - **Đàng Thế Tony** (24127561) — *QA/Tester Lead & Backend Engineer / Full-Stack Engineer*
 - **Võ Ngọc Thịnh** (24127246) — *Frontend Lead / Full-Stack Engineer*
 
-**Hệ quản trị CSDL**: PostgreSQL 16 kết hợp Không gian địa lý PostGIS 3.4
-**ORM**: SQLAlchemy 2.0 (Async Engine: `asyncpg`, Migration: `alembic`)
-**Phiên bản**: 2.2.0 (Đồng bộ Bảng Giao dịch Thanh toán VNPay & Hồ sơ Dị ứng Khẩu vị)
-**Trạng thái**: Approved for Implementation
+**Hệ quản trị CSDL**: PostgreSQL 16 kết hợp Không gian địa lý PostGIS 3.4 (test fallback: `sqlite+aiosqlite`)
+**ORM**: SQLAlchemy 2.0 (Async Engine: `asyncpg`, `lazy="raise"`, `passive_deletes=True`, Migration: `alembic`)
+**Phiên bản**: 2.3.0 (Đồng bộ thực tế PA5 — 13 Bảng SQLAlchemy 2.0, Portable PostGIS/JSONB & Indexing Roadmap)
+**Trạng thái**: Implemented & Verified
 
 ---
 
@@ -36,20 +36,20 @@ erDiagram
     DISHES ||--o{ ORDERS : contains
     DISHES ||--o{ REVIEWS : reviewed_in
 
-    ORDERS ||--|| QR_TOKENS : generates
+    ORDERS ||--o| QR_TOKENS : generates
     ORDERS ||--o{ PAYMENT_TRANSACTIONS : logs
     ORDERS ||--o| REVIEWS : verified_by
-    ORDERS ||--o{ GREEN_POINTS_LEDGER : awards
+    ORDERS |o--o{ GREEN_POINTS_LEDGER : awards
 
     VOUCHERS ||--o{ USER_VOUCHERS : defines
 
     USERS {
         uuid id PK
         string email UK
-        string password_hash
+        string hashed_password
         string full_name
         string phone
-        string role "CONSUMER | STORE_PARTNER | ADMIN"
+        string role "VARCHAR(32): CONSUMER | STORE_PARTNER | ADMIN"
         boolean is_active
         boolean is_verified
         int green_points_balance
@@ -60,10 +60,10 @@ erDiagram
     USER_PREFERENCES {
         uuid id PK
         uuid user_id FK,UK
-        jsonb preferred_categories "RICE, NOODLES, BAKERY..."
+        jsonb preferred_categories "RICE, NOODLES, BAKERY, BEVERAGE..."
         string dietary_preference "NONE | VEGAN | VEGETARIAN"
-        jsonb excluded_allergens "Đậu phộng, Mè, Sữa, Gluten..."
-        decimal max_budget "Mức ngân sách ưa thích"
+        jsonb excluded_allergens "EU FIC codes: PEANUTS, CRUSTACEANS, MILK..."
+        decimal max_budget "Mức ngân sách tối đa (null = không giới hạn)"
         timestamp updated_at
     }
 
@@ -121,7 +121,7 @@ erDiagram
         string status "ACTIVE | SOLD_OUT | EXPIRED | INACTIVE"
         string image_url "Kế thừa từ menu_items nếu không tải ảnh mới"
         jsonb ingredients "Danh sách nguyên liệu (bóc tách từ Gemini NLP)"
-        jsonb allergens "AllergenWarning: [{allergen, risk_level, source: EXPLICIT|INFERRED, reason}]"
+        jsonb allergens "AllergenWarning: [{allergen, risk_level, source: EXPLICIT|INFERRED, reason, evidence_span?, verification_status?}]"
         jsonb dietary_notes "Ghi chú khẩu vị: ['Có mỡ hành', 'Có dưa chua', 'Cay vừa']"
         string dietary_type "VEGAN | VEGETARIAN | NON_VEGAN"
         decimal estimated_co2_kg_per_dish "Default 2.5"
@@ -242,27 +242,29 @@ erDiagram
 ### 2.1. Bảng `users` (Tài khoản người dùng)
 | Trường | Kiểu dữ liệu | Ràng buộc | Mô tả |
 | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | PK, Default `gen_random_uuid()` | Khóa chính |
+| `id` | `UUID` | PK, Default `uuid4` | Khóa chính |
 | `email` | `VARCHAR(255)` | UNIQUE, NOT NULL | Địa chỉ email đăng nhập |
-| `password_hash` | `VARCHAR(255)` | NOT NULL | Mật khẩu mã hoá bằng bcrypt |
+| `hashed_password` | `VARCHAR(255)` | NOT NULL | Mật khẩu mã hoá bằng bcrypt (`passlib`, pin `bcrypt==4.0.1`) |
 | `full_name` | `VARCHAR(100)` | NOT NULL | Họ và tên |
 | `phone` | `VARCHAR(20)` | NULL | Số điện thoại liên hệ |
-| `role` | `VARCHAR(20)` | NOT NULL, DEFAULT 'CONSUMER' | Vai trò: `CONSUMER`, `STORE_PARTNER`, `ADMIN` |
-| `is_active` | `BOOLEAN` | NOT NULL, DEFAULT true | Trạng thái hoạt động |
-| `is_verified` | `BOOLEAN` | NOT NULL, DEFAULT false | Xác thực email/SĐT |
-| `green_points_balance`| `INTEGER` | NOT NULL, DEFAULT 0 | Số dư Điểm Xanh hiện tại |
-| `created_at` | `TIMESTAMP` | NOT NULL, DEFAULT CURRENT_TIMESTAMP | Thời điểm tạo |
+| `role` | `VARCHAR(32)` | NOT NULL, DEFAULT `'CONSUMER'` | Vai trò: `CONSUMER`, `STORE_PARTNER`, `ADMIN` (đăng ký công khai chỉ cấp `CONSUMER`) |
+| `is_active` | `BOOLEAN` | NOT NULL, DEFAULT `true` | Trạng thái hoạt động (`false` trả `403` tại login/API, `401` tại refresh) |
+| `is_verified` | `BOOLEAN` | NOT NULL, DEFAULT `false` | Xác thực email/SĐT |
+| `green_points_balance`| `INTEGER` | NOT NULL, DEFAULT `0` | Số dư Điểm Xanh hiện tại |
+| `created_at` / `updated_at` | `TIMESTAMP(tz)` | NOT NULL, DEFAULT `now()` | Thời điểm tạo và cập nhật |
 
 ### 2.2. Bảng `user_preferences` (Hồ sơ Khẩu vị phục vụ AI Recommendation)
+> *Ghi chú kiểu portable*: Các cột `JSONB` sử dụng `JSON_TYPE` (`JSONB` trên PostgreSQL, `JSON` trên SQLite); cột `stores.location` sử dụng `LOCATION_TYPE` (`Geometry(POINT, srid=4326)` trên PostgreSQL, `String(255)` WKT trên SQLite). Toàn bộ quan hệ ORM áp dụng `lazy="raise"` và `passive_deletes=True`.
+
 | Trường | Kiểu dữ liệu | Ràng buộc | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | PK | Khóa chính |
 | `user_id` | `UUID` | FK -> `users.id`, UNIQUE, NOT NULL | Thuộc người dùng nào |
-| `preferred_categories`| `JSONB` | DEFAULT '[]' | Các nhóm món ưa thích (VD: `["NOODLES", "RICE"]`) |
-| `dietary_preference` | `VARCHAR(50)` | NOT NULL, DEFAULT 'NONE' | `NONE`, `VEGAN`, `VEGETARIAN` |
-| `excluded_allergens` | `JSONB` | DEFAULT '[]' | **Bộ lọc an toàn cứng SQL**: AI không bao giờ gợi ý món chứa các chất này (VD: `["Đậu phộng", "Hải sản"]`) |
-| `max_budget` | `NUMERIC(12,2)` | NULL | Mức ngân sách tối đa quen thuộc của người dùng |
-| `updated_at` | `TIMESTAMP` | DEFAULT CURRENT_TIMESTAMP | Thời điểm cập nhật khẩu vị gần nhất |
+| `preferred_categories`| `JSONB` (`JSON_TYPE`) | DEFAULT `'[]'` | Các nhóm món ưa thích (VD: `["NOODLES", "RICE", "BEVERAGE"]`) |
+| `dietary_preference` | `VARCHAR(50)` | NOT NULL, DEFAULT `'NONE'` | `NONE`, `VEGAN`, `VEGETARIAN` |
+| `excluded_allergens` | `JSONB` (`JSON_TYPE`) | DEFAULT `'[]'` | **Bộ lọc an toàn cứng SQL (`WHERE NOT EXISTS`)**: Lưu mã chuẩn EU FIC (VD: `["PEANUTS", "CRUSTACEANS"]`), mở rộng từ khóa song ngữ qua `app/core/allergens.py` |
+| `max_budget` | `NUMERIC(12,2)` | NULL | Mức ngân sách tối đa (`null` = xóa giới hạn ngân sách) |
+| `updated_at` | `TIMESTAMP(tz)` | DEFAULT `now()` | Thời điểm cập nhật khẩu vị gần nhất |
 
 ### 2.3. Bảng `stores` (Cửa hàng / Đối tác)
 | Trường | Kiểu dữ liệu | Ràng buộc | Mô tả |
@@ -338,18 +340,31 @@ erDiagram
 | Trường | Kiểu dữ liệu | Ràng buộc | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | PK | Khóa chính |
-| `order_id` | `UUID` | FK -> `orders.id`, UNIQUE, NOT NULL | Mã đơn hàng tương ứng |
-| `token_hash` | `VARCHAR(255)` | UNIQUE, NOT NULL | Chữ ký HMAC-SHA256 băm an toàn |
-| `nonce` | `VARCHAR(64)` | UNIQUE, NOT NULL | Chuỗi ngẫu nhiên dùng 1 lần (Single-use nonce) |
-| `expires_at` | `TIMESTAMP` | NOT NULL | Thời điểm hết hạn (khớp `pickup_deadline`) |
-| `is_used` | `BOOLEAN` | NOT NULL, DEFAULT false | Đã quét nhận món chưa (chống Replay Attack) |
-| `used_at` | `TIMESTAMP` | NULL | Thời điểm quét hoàn tất tại quán |
+| `order_id` | `UUID` | FK -> `orders.id`, UNIQUE, NOT NULL | Mã đơn hàng tương ứng (quan hệ `1 : 0..1`) |
+| `token_hash` | `VARCHAR(255)` | UNIQUE, NOT NULL | Giá trị băm **`SHA-256(HMAC-SHA256(...))`** (không lưu chữ ký thô) |
+| `nonce` | `VARCHAR(64)` | UNIQUE, NOT NULL | Chuỗi ngẫu nhiên dùng 1 lần (Single-use nonce, tự xoay vòng tại chỗ khi hết hạn chưa dùng) |
+| `expires_at` | `TIMESTAMP(tz)` | NOT NULL | Thời điểm hết hạn chặn trần tại `min(pickup_deadline, now + 60m)` |
+| `is_used` | `BOOLEAN` | NOT NULL, DEFAULT `false` | Đã quét nhận món chưa (cập nhật nguyên tử chống Replay Attack) |
+| `used_at` | `TIMESTAMP(tz)` | NULL | Thời điểm quét hoàn tất tại quán |
+
+### 2.8. Các Bảng Tương tác & Gamification (`reviews`, `green_points_ledger`, `vouchers`, `user_vouchers`, `notifications`)
+| Bảng | Khóa chính & Khóa ngoại | Ràng buộc / Ghi chú nghiệp vụ chính |
+| :--- | :--- | :--- |
+| `reviews` | `id` (PK), `order_id` (FK, UNIQUE), `consumer_id` (FK), `store_id` (FK), `dish_id` (FK) | `rating` (`1..5`), `tags`/`photo_urls` (`JSON_TYPE`); chỉ chấp nhận đơn `COMPLETED` (`1 review / order`). |
+| `green_points_ledger` | `id` (PK), `user_id` (FK), `order_id` (FK, **NULLABLE**) | `action_type` (`ORDER_RESCUE \| VOUCHER_REDEEM \| SYSTEM_BONUS`), `points_change` (`+25/suất = 10 điểm/kg CO₂`), `balance_after`, `co2_saved_kg`. |
+| `vouchers` | `id` (PK), `code` (UNIQUE) | `title`, `discount_amount`, `points_required`, `min_order_amount`, `expires_at`, `is_active`. |
+| `user_vouchers` | `id` (PK), `user_id` (FK), `voucher_id` (FK) | `is_used`, `used_at`, `claimed_at`; cấp khi gọi `POST /vouchers/{voucher_id}/redeem` kèm khóa Redis & trừ điểm nguyên tử. |
+| `notifications` | `id` (PK), `user_id` (FK) | `title`, `message`, `type` (`ORDER_UPDATE \| NEARBY_DEAL \| GREEN_POINTS \| SYSTEM`), `is_read`, `metadata` (`JSON_TYPE`). |
 
 ---
 
 ## 3. Chiến lược Đánh Chỉ mục (Indexing Strategy)
 
+- **Đã triển khai trong Alembic migration khởi tạo (PA5)**: Toàn bộ Primary Key, Foreign Key, và các Unique/Lookup index trên `users.email`, `orders.order_code`, `qr_tokens.token_hash`, `qr_tokens.nonce`, `vouchers.code`, `user_preferences.user_id`, `reviews.order_id`, `payment_transactions.txn_ref`.
+- **Đã lên kế hoạch cho Migration hiệu năng Release `1.1` (Hạng mục nợ kỹ thuật `DB-10`, ghi nhận tại `Changes.md`)**: Các chỉ mục không gian PostGIS `GIST`, compound B-Tree và `JSONB GIN` cho tải lớn trên PostgreSQL:
+
 ```sql
+-- Release 1.1 Performance Indexing Migration (PostgreSQL-only GIST/GIN + shared B-Tree)
 -- 1. Spatial GIST Index phục vụ truy vấn Radar PostGIS bán kính 1km - 10km
 CREATE INDEX idx_stores_location ON stores USING GIST (location);
 
@@ -363,13 +378,7 @@ CREATE INDEX idx_dishes_allergens_gin ON dishes USING GIN (allergens);
 CREATE INDEX idx_dishes_ingredients_gin ON dishes USING GIN (ingredients);
 CREATE INDEX idx_user_pref_allergens_gin ON user_preferences USING GIN (excluded_allergens);
 
--- 4. B-Tree Indexes phục vụ tra cứu Đơn hàng, Mã đơn và Thanh toán
+-- 4. B-Tree Compound Indexes phục vụ tra cứu Đơn hàng
 CREATE INDEX idx_orders_consumer_created ON orders (consumer_id, created_at DESC);
 CREATE INDEX idx_orders_store_status ON orders (store_id, status);
-CREATE UNIQUE INDEX idx_orders_code ON orders (order_code);
-CREATE INDEX idx_payment_txn_ref ON payment_transactions (txn_ref);
-
--- 5. Unique Indexes chống gian lận mã QR
-CREATE UNIQUE INDEX idx_qr_tokens_hash ON qr_tokens (token_hash);
-CREATE UNIQUE INDEX idx_qr_tokens_nonce ON qr_tokens (nonce);
 ```

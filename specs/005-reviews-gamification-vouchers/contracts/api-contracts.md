@@ -112,6 +112,8 @@ Returns verified reviews ordered **newest first** (`created_at DESC`), or `[]` i
 | `limit` | `int` | `20` | `1 <= limit <= 100` | Maximum recent ledger entries returned |
 
 #### Success Response — `200 OK` (`GreenPointsSummaryResponse`)
+> *Formula Note*: Completed rescue orders award **`+25 Green Points per meal` (`10 pts/kg CO₂`)**. Eco-Rank (`rank_title`) is computed independently from lifetime CO₂ saved using `CO2_KG_TO_SCORE_FACTOR = 20` (`17.50 kg × 20 = 350 >= 300` → `Chiến Binh Xanh (Eco Hero)`) so redeeming vouchers never demotes a consumer's rank.
+
 ```json
 {
   "balance_points": 350,
@@ -123,11 +125,11 @@ Returns verified reviews ordered **newest first** (`created_at DESC`), or `[]` i
       "id": "c1d2e3f4-5678-4abc-9def-0123456789ab",
       "user_id": "a5e8c1b2-9d3e-4b2a-8c1f-2e3d4c5b6a7b",
       "order_id": "8b7e2c14-1111-4444-8888-1234567890ab",
-      "points_change": 350,
+      "points_change": 175,
       "balance_after": 350,
       "action_type": "ORDER_RESCUE",
       "co2_saved_kg": "17.50",
-      "note": "Cộng 350 Điểm Xanh giải cứu 7 suất Cơm Sườn Bì Chả",
+      "note": "Cộng 175 Điểm Xanh giải cứu 7 suất Cơm Sườn Bì Chả (25 điểm/suất)",
       "created_at": "2026-11-20T14:30:00Z"
     }
   ]
@@ -265,7 +267,7 @@ Ordered newest first (`claimed_at DESC, id DESC`), embedding catalog `voucher` d
 | :--- | :--- | :--- | :--- |
 | `reviewService.createReview(orderId, payload)` | `POST /orders/${orderId}/review` | `ReviewCreatePayload` → `ReviewResponse` | Invalidates `['my-orders']`, `['store-reviews', storeId]` |
 | `reviewService.getStoreReviews(storeId, skip?, limit?)` | `GET /stores/${storeId}/reviews` | Query params → `ReviewResponse[]` | `['store-reviews', storeId, skip, limit]` |
-| `gamificationService.getMyGreenPoints(limit?)` | `GET /green-points/me` | Query params → `GreenPointsSummaryResponse` | `['green-points-me']` |
-| `gamificationService.listVouchers()` | `GET /vouchers` | — → `VoucherResponse[]` | `['vouchers-available']` |
-| `gamificationService.getMyVouchers(skip?, limit?)` | `GET /vouchers/me` | Query params → `UserVoucherResponse[]` | `['vouchers-me']` |
-| `gamificationService.redeemVoucher(voucherId)` | `POST /vouchers/${voucherId}/redeem` | — → `VoucherRedeemResponse` | Invalidates `['green-points-me']`, `['vouchers-me']`, `['vouchers-available']` |
+| `gamificationService.getMyGreenPoints(limit?)` | `GET /green-points/me` | Query params → `GreenPointsSummaryResponse` | `['green-points-summary']` |
+| `gamificationService.listVouchers()` | `GET /vouchers` | — → `VoucherResponse[]` | `['vouchers-catalog']` |
+| `gamificationService.getMyVouchers(skip?, limit?)` | `GET /vouchers/me` | Query params → `UserVoucherResponse[]` | `['my-vouchers']` |
+| `gamificationService.redeemVoucher(voucherId)` | `POST /vouchers/${voucherId}/redeem` | — → `VoucherRedeemResponse` | Invalidates `['green-points-summary']`, `['my-vouchers']`, `['vouchers-catalog']` |

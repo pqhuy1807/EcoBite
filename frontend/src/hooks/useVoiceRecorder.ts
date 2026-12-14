@@ -152,6 +152,16 @@ export function useVoiceRecorder() {
                 : new MediaRecorder(stream);
 
             const resolvedMime = negotiatedMime || recorder.mimeType || 'audio/webm';
+            if (resolvedMime.toLowerCase().includes('ogg')) {
+                stopStreamTracks(stream);
+                streamRef.current = null;
+                setStatus('error');
+                setErrorCode('UNSUPPORTED');
+                setError(
+                    'Trình duyệt chỉ hỗ trợ định dạng âm thanh .ogg chưa tương thích. Vui lòng tải tệp .webm/.m4a/.mp3/.wav hoặc nhập văn bản.'
+                );
+                return;
+            }
             setMimeType(resolvedMime);
             recorderRef.current = recorder;
 

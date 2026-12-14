@@ -14,7 +14,7 @@ Globally and particularly in urban Vietnam, millions of tons of freshly prepared
 
 EcoBite addresses this crisis with a pragmatic, transparent, and technology-driven approach:
 - **Transparent Dish-Level Rescuing (No Mystery/Surprise Bags)**: Unlike Western platforms (e.g., Too Good To Go) relying on randomized "surprise bags" that struggle in the Vietnamese market due to local dining habits and dietary sensitivities, EcoBite mandates transparent listings of **specific surplus dishes** with clear photos, standard ingredient disclosures, and verified allergen warnings.
-- **Deterministic Rule-Based Time-Shift Discounting**: Prices are governed by transparent, rule-based time schedules (e.g., 40%–50% during standard rescue windows, transitioning automatically to 60%–70% in the final 30–45 minutes before closing), providing predictability for merchants and maximizing clearance rates.
+- **Deterministic Rule-Based Time-Shift Discounting**: Prices are governed by transparent, rule-based time schedules (e.g., 40%–50% during standard rescue windows, transitioning automatically to 60%–70% in the default final 45 minutes before closing, configurable per dish), providing predictability for merchants and maximizing clearance rates.
 - **Dual AI Intelligence Suite (Powered by Google Gemini 2.5 Flash)**: Integrates native multimodal audio/NLP to empower busy merchants to batch-post end-of-shift surplus dishes in under 3 seconds with two-tier allergen screening, alongside a hybrid context-aware recommendation engine delivering personalized meal rescue suggestions to consumers.
 
 ---
@@ -35,38 +35,38 @@ EcoBite addresses this crisis with a pragmatic, transparent, and technology-driv
 ### 3. Key Features (Core Platform Operations)
 
 #### Feature 1: Authentication & Merchant Onboarding (KYC & Food Safety Verification)
-* **Function**: Secure authentication via Email/Password and Google OAuth2 with Role-Based Access Control (`CONSUMER`, `STORE_PARTNER`, `ADMIN`) utilizing short-lived JWT access tokens and HTTP-Only refresh cookies. Merchants must upload official Food Safety Certificates (Giấy chứng nhận ATVSTP) and business credentials, subject to mandatory administrator audit and approval before publishing rights are granted.
+* **Function**: Secure Email/Password authentication with Role-Based Access Control (`CONSUMER`, `STORE_PARTNER`, `ADMIN`) utilizing JWT HS256 dual tokens (60-minute access token, 7-day refresh token persisted in SPA `localStorage`; public self-registration via `POST /api/v1/auth/register` creates `CONSUMER` accounts only, while partner/admin accounts are provisioned by operations; Google OAuth2 & HTTP-Only cookies are roadmap items post-v1.0). Merchants submit official Food Safety Certificate (`http`/`https` URLs), business metadata, and GPS coordinates via `POST /api/v1/stores/onboard` for administrator audit (`PATCH /api/v1/admin/stores/{store_id}/review`) before publishing rights are granted; rejected applications support in-place resubmission.
 * **Value**: Establishes end-to-end community trust, ensuring that all discounted surplus food originates from legitimate, hygienic, and government-certified food establishments.
 
 #### Feature 2: Base Menu Catalog & Surplus Dish Management
-* **Function**: Merchants maintain a persistent **Base Menu Catalog (`menu_items`)** containing standardized high-resolution photos, original retail prices, and ingredient baselines. At the close of each shift, merchants instantiate active **Surplus Dishes (`dishes`)** specifying remaining quantities, pickup windows (`pickup_start` to `pickup_end`), and optional fixed clearance pricing.
+* **Function**: Merchants maintain a persistent **Base Menu Catalog (`menu_items`)** across 6 standardized categories (`RICE`, `NOODLES`, `BAKERY`, `BEVERAGE`, `VEGETARIAN`, `OTHER`) containing high-resolution photos, original retail prices, and baseline allergens (`base_allergens`). At the close of each shift, merchants instantiate active **Surplus Dishes (`dishes`)** (individually or via `POST /api/v1/dishes/batch`, inheriting standardized names and `base_allergens`) specifying remaining quantities, pickup windows (`pickup_start_time` to `pickup_end_time`), and optional fixed clearance pricing.
 * **Value**: Eliminates the burden of re-creating dishes from scratch, ensuring that surplus listings always feature appetizing, authentic photos and accurate baseline pricing.
 
 #### Feature 3: Rule-Based Time-Shift Discounting Engine
-* **Function**: Executes deterministic, time-decay pricing rules without unpredictable black-box AI price speculation. Dishes automatically transition through predefined tiers:
-  1. *Standard Rescue Window*: 40% to 50% discount off retail price.
-  2. *Final Rush Clearance (Last 30–45 minutes)*: Deep clearance discount (up to 70% off) accompanied by a live visual countdown timer.
-  3. *Merchant Fixed Price Override*: Supports manual flat-rate pricing (e.g., "Clearance at 20,000 VND") when specified.
+* **Function**: Executes deterministic, time-decay pricing rules anchored on Vietnam time (`Asia/Ho_Chi_Minh`) without unpredictable black-box AI price speculation. Dishes automatically transition through predefined tiers:
+  1. *Standard Rescue Window*: 40% to 50% discount off retail price (`rescue_price`).
+  2. *Final Rush Clearance (Default final 45 minutes, configurable via `rule_discount_start_time`)*: Deep clearance discount (up to 70% off, `rule_discount_price`) accompanied by a live visual countdown timer.
+  3. *Merchant Fixed Price Override & Option A Pickup Guard*: Supports manual flat-rate pricing (`override_discounted_price`) and disables checkout before `pickup_start_time` (`"Mở đón từ HH:MM"`) to prevent out-of-window orders.
 * **Value**: Delivers clear price transparency for consumers and drives urgency to clear 100% of perishable inventory before kitchen shutdown.
 
 #### Feature 4: Location-Based Search & PostGIS Radar Discovery
-* **Function**: Leverages PostgreSQL PostGIS spatial functions (`ST_DWithin`, `ST_Distance`) and GIST spatial indexing to calculate real-time distances between consumers and nearby stores within a 1–5 km radius (expandable to 10 km). Features an interactive Leaflet/Mapbox radar map with live map pins, cuisine filters (rice, noodles, bakery, vegan), price sliders, and pickup urgency indicators.
+* **Function**: Leverages PostgreSQL PostGIS spatial functions (`ST_DWithin`, `ST_Distance` on `Geography(srid=4326)`) to calculate real-time distances between consumers and nearby `APPROVED` stores within a 1–10 km radius (default 3 km; `GIST` spatial index optimization tracked for Release 1.1). Features an interactive **Leaflet** radar map with live map pins, 6 cuisine filters (`RICE`, `NOODLES`, `BAKERY`, `BEVERAGE`, `VEGETARIAN`, `OTHER`), price/budget filters, and pickup urgency indicators.
 * **Value**: Enables consumers to discover walking-distance food rescue opportunities within seconds, minimizing travel time and ensuring hot meals.
 
 #### Feature 5: Inventory Anti-Overselling Lock & Order Management
-* **Function**: Manages the complete consumer checkout lifecycle with strict database-level concurrency control. Employs atomic SQL updates (`UPDATE dishes SET remaining_quantity = remaining_quantity - :qty WHERE remaining_quantity >= :qty`) backed by Redis distributed locking.
-* **Value**: Guarantees zero over-selling, eliminating race conditions when multiple consumers attempt to purchase the final available meal simultaneously.
+* **Function**: Manages the complete consumer checkout lifecycle with strict database-level concurrency control. Employs atomic SQL updates (`UPDATE dishes SET remaining_quantity = remaining_quantity - :qty WHERE id = :dish_id AND remaining_quantity >= :qty`) backed by Redis distributed locking (with graceful DB-only fallback if Redis is unavailable). Cancelling already-paid orders (`payment_status == PAID`) is strictly blocked with `409 Conflict`.
+* **Value**: Guarantees zero over-selling, eliminating race conditions when multiple consumers attempt to purchase the final available meal simultaneously, and protects completed payments from accidental self-cancellation.
 
 #### Feature 6: Seamless Cashless Checkout (VNPay Payment Gateway)
-* **Function**: Integrates the VNPay payment gateway supporting dynamic VNPAY-QR scanning from mobile banking apps, domestic ATM cards, and e-wallets. Employs cryptographically verified HMAC-SHA512 Instant Payment Notification (IPN) callbacks with idempotent webhook processing.
+* **Function**: Integrates the VNPay payment gateway supporting dynamic VNPAY-QR scanning from mobile banking apps, domestic ATM cards, and e-wallets. Employs cryptographically verified HMAC-SHA512 Instant Payment Notification (IPN) callbacks (`vnp_TmnCode`, `vnp_Amount`, `vnp_TransactionStatus`) with Redis locking and idempotent DB transitions.
 * **Value**: Facilitates frictionless, cashless transactions suited for young consumers while protecting merchants against payment fraud.
 
 #### Feature 7: Dynamic HMAC-SHA256 Single-Use QR Token & In-Store Web Scanner
-* **Function**: Upon order confirmation, the platform generates a dynamic, cryptographically signed QR code containing an HMAC-SHA256 token derived from order identifiers, user identity, a cryptographic nonce, and expiration timestamps. Merchants scan customer QR codes via an integrated web camera scanner (`html5-qrcode`).
-* **Value**: The system validates signatures in real time, marks the nonce as used immediately, and prevents screenshot sharing or replay attacks (double-claiming).
+* **Function**: Upon order confirmation (and payment completion for VNPay orders), `POST /api/v1/orders/{order_id}/qr` issues a dynamic, cryptographically signed QR token containing an HMAC-SHA256 signature derived from order ID, user ID, cryptographic nonce, and expiration timestamp capped at `min(pickup_deadline, now + 60m)` (auto-rotated in place if expired and unused). Only `SHA-256(HMAC)` is stored in `qr_tokens.token_hash`, and `qr_token` is masked from partners, admins, and unpaid VNPay orders. Merchants scan customer QR codes via an integrated web camera scanner (`html5-qrcode`).
+* **Value**: The system validates signatures in real time, marks `is_used = true` atomically in the database, and prevents screenshot sharing or replay attacks (double-claiming).
 
 #### Feature 8: Verified Reviews, Green Points & Environmental Impact Tracker
-* **Function**: Only consumers with verified in-store QR pickups can submit 1-to-5 star ratings and reviews. Concurrently, the platform converts rescued meals into verified ecological metrics ($\approx 2.5\text{ kg } \text{CO}_2\text{e}$ mitigated per 1 kg of rescued food) and credits Green Points to user accounts for voucher redemption on a public Green Leaderboard.
+* **Function**: Only consumers with verified in-store QR pickups (`COMPLETED` orders) can submit 1-to-5 star ratings and reviews. Concurrently, the platform converts rescued meals into verified ecological metrics ($2.5\text{ kg } \text{CO}_2\text{e}$ mitigated per rescued meal) and credits **+25 Green Points per rescued meal** (`10 pts/kg CO₂`) to user accounts for voucher redemption, while computing Eco-Rank progression (`CO2_KG_TO_SCORE_FACTOR = 20`; public Green Leaderboard is planned post-v1.0).
 * **Value**: Gamifies sustainable consumer behavior and provides tangible social proof and environmental reporting for participating merchants.
 
 ---
@@ -100,16 +100,16 @@ The platform integrates **Google Gemini 2.5 Flash** (leveraging Google AI Studio
      - *Explicit Detection*: Captures allergens directly voiced by the merchant (e.g., "contains crushed peanuts").
      - *Inferred Culinary Knowledge*: Autonomously infers hidden allergens based on traditional Vietnamese recipes: e.g., *Cơm sườn chả* contains **Eggs** (in steamed meatloaf) and **Fish** (in fish sauce dip); *Bún thịt nướng* contains **Peanuts** and **Fish** sauce; *Bánh mì* contains **Gluten**.
      - *Local Dietary Notes*: Flags culturally critical preferences (`dietary_notes`): Scallion/Allium presence (*Có mỡ hành*), spicy level, sour pickles, and vegetarian status.
-  4. **Batch Extraction & Server-Time Grounding**: Extracts multiple surplus items simultaneously (`List[SurplusDishItem]`) and resolves relative time expressions (*"from now until 3 PM"*) into absolute ISO 8601 timestamps using injected `current_server_time`.
+  4. **Batch Extraction, Server-Time Grounding & Deterministic Evidence Verification (Spec 008)**: Extracts multiple surplus items simultaneously (`List[SurplusDishItem]`), resolves relative time expressions (*"from now until 3 PM"*) into Vietnam timestamps using the authoritative server clock (`Asia/Ho_Chi_Minh`), attaches deterministic `evidence_span` + `verification_status` verification badges per extracted allergen, and falls back gracefully (`503` → manual dish form) if Gemini is unavailable.
 * **Value**: Reduces listing time from 3 minutes per item to under 3 seconds for an entire menu batch, while preventing life-threatening allergic reactions through standardized medical warnings.
 
 #### AI Feature 2: Smart Food Recommendation & Natural Language Semantic Search
 * **Function**: Delivers context-aware, personalized surplus meal discovery through a robust 3-layer hybrid architecture:
-  1. **Layer 1 - Hard Safety Invariant (SQL & PostGIS)**: Filters available meals within a 1–3 km radius and **strictly excludes 100% of dishes matching the consumer's medical allergy profile** (`excluded_allergens` in `user_preferences`). Medical safety is strictly guaranteed at the database query level and never delegated to probabilistic AI text generation.
+  1. **Layer 1 - Hard Safety Invariant (SQL & PostGIS)**: Filters available meals within a 1–10 km radius (default 3 km) and **strictly excludes 100% of dishes matching the consumer's medical allergy profile** (`excluded_allergens` in `user_preferences`) via SQL `WHERE NOT EXISTS` across both `dishes.allergens` and `menu_items.base_allergens`. Medical safety is strictly guaranteed at the database query level and never delegated to probabilistic AI text generation.
   2. **Layer 2 - Multi-Factor Heuristic Scoring**: Ranks candidate meals using an objective weighted composite:
      $$\text{Score} = (0.40 \times \text{Proximity}) + (0.30 \times \text{Discount Depth \& Time Urgency}) + (0.30 \times \text{Taste Profile Match})$$
-     Prioritizes **Urgent Rescue Deals** entering the final 30 minutes of 70% clearance to prevent food expiration.
-  3. **Layer 3 - Generative AI Personalization**: Top 3 ranked candidate dishes and user taste profiles are submitted to Gemini 2.5 Flash to synthesize a concise, emotionally persuasive justification (20–30 words) displayed on the UI card:
+     Prioritizes **Urgent Rescue Deals** entering the final 45 minutes of 70% clearance to prevent food expiration.
+  3. **Layer 3 - Generative AI Personalization**: Top ranked candidate dishes and user taste profiles are submitted to Gemini 2.5 Flash (cached 300s in Redis, with deterministic fallback flagged by `is_fallback: true`) to synthesize a concise, emotionally persuasive justification (20–30 words) displayed on the UI card:
      > *"💡 Recommended for you: You frequently enjoy hot noodle soups for lunch. Quán Phở Bắc (350m away) is currently offering a 67% clearance deal at 18,000 VND with 2 servings left until 13:30—guaranteed 100% peanut-free according to your preferences!"*
-  4. **Conversational Semantic Search**: Enables consumers to query using natural language (e.g., *"Find me a comforting warm soup under 30k nearby"*), where Gemini extracts intent, budget, and dietary constraints to filter the PostGIS database.
+  4. **Conversational Semantic Search**: Enables consumers and anonymous guests (via fail-closed `OptionalUser`: no token → anonymous search; invalid/expired token → `401` so allergy profiles are never silently bypassed) to query using natural language (e.g., *"Find me a comforting warm soup under 30k nearby"*), where Gemini extracts intent, budget, and dietary constraints to filter the PostGIS database.
 * **Value**: Maximizes conversion rates, eliminates browsing fatigue for hungry consumers, and rapidly clears perishable items before kitchen closure without compromising consumer health.

@@ -57,7 +57,7 @@ All contracts below are verified directly against `backend/app/api/v1/endpoints/
     }
   }
   ```
-- **Errors**: `401 Unauthorized` + `WWW-Authenticate: Bearer` (`"Incorrect email or password"`), `422 Unprocessable Entity` (missing credentials or invalid JSON).
+- **Errors**: `401 Unauthorized` + `WWW-Authenticate: Bearer` (`"Incorrect email or password"`), `403 Forbidden` (`"Tài khoản đã bị vô hiệu hóa"` when `is_active == False`), `422 Unprocessable Entity` (missing credentials or invalid JSON).
 
 ### 1.3 Refresh Access Token
 - **Method & Path**: `POST /api/v1/auth/refresh`
@@ -100,7 +100,7 @@ All contracts below are verified directly against `backend/app/api/v1/endpoints/
     "message": "Hồ sơ đối tác đã gửi thành công và đang chờ Quản trị viên duyệt chứng nhận ATVSTP."
   }
   ```
-- **Errors**: `400 Bad Request` (blank name/address or out-of-range coordinates), `401`, `403` (`CONSUMER` denied).
+- **Errors**: `400 Bad Request` (blank name/address or out-of-range coordinates), `401`, `403` (`CONSUMER` denied), `422` (non-`http`/`https` URLs). Resubmitting when the partner's existing store is `REJECTED` updates that same store record in place back to `PENDING`.
 
 ### 2.2 Store Partner Self-Lookup (`EC4-02`)
 - **Method & Path**: `GET /api/v1/stores/me` *(registered before `/stores/{store_id}`; legacy alias: `GET /api/v1/me`)*
@@ -143,7 +143,7 @@ All contracts below are verified directly against `backend/app/api/v1/endpoints/
 ### 2.5 Admin Review Store KYC
 - **Method & Path**: `PATCH /api/v1/admin/stores/{store_id}/review`
 - **Auth**: `require_roles(UserRole.ADMIN)`
-- **Request Body (`StoreKycReview`)**: Accepts `{"decision": "APPROVED" | "REJECTED", "reject_reason": string | null}` (or aliases `kyc_status` / `kyc_reject_reason`).
+- **Request Body (`StoreKycReview`)**: Accepts `{"decision": "APPROVED" | "REJECTED", "reject_reason": string | null}` (or aliases `kyc_status` / `kyc_reject_reason`). When `decision == "REJECTED"`, `reject_reason` MUST be non-blank (`422` otherwise), and all active dishes of the store are automatically transitioned to `INACTIVE`.
 - **Response (`200 OK`)**:
   ```json
   {
@@ -153,7 +153,7 @@ All contracts below are verified directly against `backend/app/api/v1/endpoints/
     "reviewed_at": "2026-11-28T07:40:00+00:00"
   }
   ```
-- **Errors**: `401`, `403`, `404 Not Found` (`"Không tìm thấy cửa hàng cần duyệt"`), `422 Unprocessable Entity` (invalid decision value).
+- **Errors**: `401`, `403`, `404 Not Found` (`"Không tìm thấy cửa hàng cần duyệt"`), `422 Unprocessable Entity` (invalid decision value or missing `reject_reason` on `REJECTED`).
 
 ---
 
@@ -247,10 +247,10 @@ All routes below require `StoreOwner` (`STORE_PARTNER` owning the referenced sto
 
 ---
 
-## 5. Frontend Integration Status & Tracked Contract Deltas
+## 5. Frontend Integration Status (100% Aligned in PA5)
 
-- **Aligned (`[X]`)**: `admin/page.tsx` (`GET /admin/stores/pending`, `PATCH /admin/stores/{id}/review`), `store/menu/page.tsx` (`GET /stores/me`, menu CRUD), `store/dishes/page.tsx` (`GET /stores/me`, `POST /dishes`, `GET active`, `PATCH quantity`), `Navbar.tsx` (role-based links).
-- **Pending Alignment (`[ ]` in `tasks.md`)**:
-  - `T014`: Update `frontend/src/app/login/page.tsx` to use `authService.login()` and valid routes (`/`, `/store/menu`, `/admin`), and update `frontend/src/app/register/page.tsx` + `RegisterRequest` to omit extra `role`/`workspace_id` fields rejected by `UserCreate(extra="forbid")`.
-  - `T019`: Update `frontend/src/app/store/onboard/page.tsx` to call `storeService.onboardStore()` (`POST /api/v1/stores/onboard`) instead of legacy `submitKyc()` (`POST /stores/kyc`).
-  - `T024`: Update `FoodCategory` (`'DRINKS'` → `'BEVERAGE'`) and `DishStatus` (`'HIDDEN'` → `'INACTIVE'`) in `frontend/src/types/api.ts` and `frontend/src/app/store/menu/page.tsx`.
+- **Aligned (`[X]`)**:
+  - `login/page.tsx` & `register/page.tsx` (`T014` — `authService.login()`, consumer-only signup omitting `role`).
+  - `store/onboard/page.tsx` (`T019` — calls `POST /api/v1/stores/onboard`, supports in-place resubmission on `REJECTED`, `AuthGuard` `['STORE_PARTNER']`).
+  - `types/api.ts`, `dish.service.ts`, `store/menu/page.tsx`, `store/dishes/page.tsx` (`T024` — aligned `BEVERAGE` & `INACTIVE` enums, `base_allergens` inheritance, `AuthGuard` `['STORE_PARTNER']`).
+  - `admin/page.tsx` (`GET /admin/stores/pending`, `PATCH /admin/stores/{id}/review`, mandatory `reject_reason`, `isSafeHttpUrl` XSS guard) & `Navbar.tsx`.

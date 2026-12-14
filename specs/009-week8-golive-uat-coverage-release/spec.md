@@ -3,8 +3,8 @@
 > **Feature Directory**: `specs/009-week8-golive-uat-coverage-release/`
 > **Sprint / Milestone**: Sprint 5 — Tuần 8 (`07/12/2026 – 11/12/2026`, Internal Deadline `23:59 Thứ Sáu 11/12`, Moodle `12/12/2026`)
 > **Release Target**: **EcoBite Release `v1.0.0`** (8 Core Features `F1`–`F8` + 2 AI Features `AI-1` & `AI-2` + 4-Service Docker Compose)
-> **Strict Policy**: **FEATURE FREEZE** — không thêm tính năng nghiệp vụ mới; hạng mục *Voucher Checkout* và *Hybrid Menu Retrieval* ghi vào *Future Work (Release 1.1)*.
-> **Baseline Commit**: `9111df0` (`origin/main` = `origin/dev`, AI Feature Freeze Tuần 7 đã đóng `06/12/2026`)
+> **Strict Policy**: **FEATURE FREEZE** — không thêm tính năng nghiệp vụ mới; hạng mục *Voucher Checkout*, *Hybrid Menu Retrieval*, *UC-13/UC-14 Admin Consoles*, *DB-10 GIST/GIN/Compound Index Migration* và *ARCH-08/09 3-Tier Refactor* ghi vào *Future Work (Release 1.1)* tại `Changes.md`.
+> **Baseline Commit**: `9111df0` (`origin/main` = `origin/dev`, AI Feature Freeze Tuần 7 đã đóng `06/12/2026`) · **Tiến độ 14/12/2026**: `US2` Backend (`>= 94%` coverage, `0` module `< 80%`, `test_allergen_invariant.py` đã gộp) & Frontend (`@vitest/coverage-v8` đã chạy + `19` files / `84` tests), 2-Phase Live PostgreSQL 18.3 / PostGIS 3.6 + Chrome UAT, và đồng bộ toàn bộ mã nguồn ↔ tài liệu đã hoàn tất.
 
 ---
 

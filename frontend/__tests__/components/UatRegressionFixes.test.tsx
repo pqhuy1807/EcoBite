@@ -105,4 +105,17 @@ describe('UAT Regression Fixes (C2, C3, M2, M4 Option A)', () => {
         expect(storeService.getMyStore).not.toHaveBeenCalled();
         expect(mockReplace).toHaveBeenCalledWith('/');
     });
+
+    it('StoreMenuPage chặn cả ADMIN (R-04 RBAC alignment) và chuyển hướng về /', () => {
+        localStorage.setItem('access_token', 'tok-admin');
+        localStorage.setItem(
+            'user',
+            JSON.stringify({ id: 'u-admin', role: 'ADMIN', full_name: 'Admin' })
+        );
+
+        render(<StoreMenuPage />);
+
+        expect(storeService.getMyStore).not.toHaveBeenCalled();
+        expect(mockReplace).toHaveBeenCalledWith('/');
+    });
 });

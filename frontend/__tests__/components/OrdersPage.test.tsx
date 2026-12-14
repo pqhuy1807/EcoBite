@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import MyOrdersPage from '@/app/orders/page';
 import { orderService } from '@/services/order.service';
 import { paymentService } from '@/services/payment.service';
+import { reviewService } from '@/services/review.service';
 import type { OrderResponse } from '@/types/api';
 
 vi.mock('@/components/auth/AuthGuard', () => ({
@@ -43,6 +44,7 @@ vi.mock('@/services/payment.service', () => ({
 
 vi.mock('@/services/review.service', () => ({
     reviewService: {
+        createReview: vi.fn(),
         createOrderReview: vi.fn(),
     },
 }));
@@ -71,16 +73,21 @@ function makeOrder(overrides: Partial<OrderResponse>): OrderResponse {
     } as OrderResponse;
 }
 
-function renderWithQueryClient(ui: React.ReactElement) {
-    const queryClient = new QueryClient({
-        defaultOptions: {
-            queries: { retry: false },
-            mutations: { retry: false },
-        },
-    });
-    return render(
-        <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
-    );
+function renderWithQueryClient(ui: React.ReactElement, customClient?: QueryClient) {
+    const queryClient =
+        customClient ??
+        new QueryClient({
+            defaultOptions: {
+                queries: { retry: false },
+                mutations: { retry: false },
+            },
+        });
+    return {
+        queryClient,
+        ...render(
+            <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
+        ),
+    };
 }
 
 describe('MyOrdersPage — VNPay Retry & QR Guard', () => {
@@ -153,5 +160,51 @@ describe('MyOrdersPage — VNPay Retry & QR Guard', () => {
         expect(
             screen.queryByRole('button', { name: /Thanh toán VNPay ngay/i })
         ).not.toBeInTheDocument();
+    });
+
+    it('mở ReviewModal dùng chung và invalidate cache my-orders khi gửi đánh giá thành công (R-09)', async () => {
+        vi.mocked(orderService.getMyOrders).mockResolvedValue([
+            makeOrder({
+                id: 'ord-done-1',
+                order_code: 'EB-20261128-DONE',
+                payment_method: 'COD',
+                payment_status: 'PAID',
+                status: 'COMPLETED',
+                has_reviewed: false,
+            }),
+        ]);
+        vi.mocked(reviewService.createReview).mockResolvedValue({
+            id: 'rev-1',
+            order_id: 'ord-done-1',
+            consumer_id: 'user-1',
+            dish_id: 'dish-1',
+            store_id: 'store-1',
+            rating: 5,
+            comment: 'Rất ngon',
+            tags: [],
+            photo_urls: [],
+            created_at: '2026-11-28T16:00:00Z',
+        });
+
+        const qc = new QueryClient({
+            defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+        });
+        const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+
+        renderWithQueryClient(<MyOrdersPage />, qc);
+
+        const reviewBtn = await screen.findByRole('button', { name: /Đánh giá quán/i });
+        fireEvent.click(reviewBtn);
+
+        const submitBtn = await screen.findByRole('button', { name: /Gửi đánh giá/i });
+        fireEvent.click(submitBtn);
+
+        await waitFor(() => {
+            expect(reviewService.createReview).toHaveBeenCalledWith(
+                'ord-done-1',
+                expect.objectContaining({ rating: 5 })
+            );
+        });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['my-orders'] });
     });
 });

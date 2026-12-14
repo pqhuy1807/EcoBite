@@ -3,11 +3,12 @@ import type {
     ActiveStoreDishesResponse,
     DishBatchPublishPayload,
     DishPublishPayload,
+    FoodCategory,
     SurplusDishResponse,
     UpdateDishQuantityResponse,
 } from '@/types/api';
 
-export type DishCategory = 'ALL' | 'RICE' | 'NOODLES' | 'BAKERY' | 'VEGETARIAN';
+export type DishCategory = 'ALL' | FoodCategory;
 export type Dish = SurplusDishResponse;
 
 export const dishService = {

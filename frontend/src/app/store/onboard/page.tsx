@@ -10,7 +10,7 @@ import { isSafeHttpUrl } from '@/lib/utils';
 import { storeService } from '@/services/store.service';
 import type { StoreDetailResponse, StoreOnboardResponse } from '@/types/api';
 
-const ONBOARD_ALLOWED_ROLES = ['STORE_PARTNER', 'ADMIN'];
+const ONBOARD_ALLOWED_ROLES = ['STORE_PARTNER'];
 
 function StoreOnboardContent() {
     const router = useRouter();

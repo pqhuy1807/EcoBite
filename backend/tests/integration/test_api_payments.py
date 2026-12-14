@@ -351,6 +351,20 @@ async def test_vnpay_ipn_invalid_signature_returns_97_and_leaves_order_pending(
     assert tx_count == 0
 
 
+async def test_vnpay_ipn_unknown_order_returns_01(client: AsyncClient) -> None:
+    """R-11: Valid signed IPN for unknown vnp_TxnRef returns VNPay official RspCode '01'."""
+    with _set_vnp_hash_secret():
+        params = _build_ipn_params(
+            txn_ref="EB-NONEXISTENT-999999",
+            amount_vnd=Decimal("15000"),
+            response_code="00",
+        )
+        ipn_resp = await client.get(f"/api/v1/payments/vnpay/ipn?{urllib.parse.urlencode(params)}")
+
+    assert ipn_resp.status_code == 200
+    assert ipn_resp.json() == {"RspCode": "01", "Message": "Order not found"}
+
+
 async def test_vnpay_ipn_amount_mismatch_returns_04_and_leaves_order_pending(
     client: AsyncClient,
     store_partner: dict,

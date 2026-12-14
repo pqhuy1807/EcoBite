@@ -24,7 +24,9 @@
 
 *\*At least one of `audio_file` or non-blank `raw_text` MUST be provided.*
 
-### Success Response — `200 OK` (`QuickPostExtractionResponse`)
+### Success Response — `200 OK` (`QuickPostExtractionResponse`, extended by Spec `008`)
+
+> *Spec `008` Extension (`specs/008-ai1-evidence-verification-ablation/`)*: Each `AllergenWarning` item also includes deterministic verifier fields `evidence_span` (`string | null`) and `verification_status` (`VERIFIED_EXPLICIT | VERIFIED_INFERRED | UNVERIFIED_FLAGGED | null`), with `GEMINI_QUICK_POST_THINKING_BUDGET=0` enabled by default.
 
 ```json
 {
@@ -43,13 +45,17 @@
           "allergen": "Eggs (Trứng)",
           "risk_level": "HIGH",
           "source": "INFERRED",
-          "reason": "Chả chưng truyền thống có chứa trứng"
+          "reason": "Chả chưng truyền thống có chứa trứng",
+          "evidence_span": "cơm sườn chả",
+          "verification_status": "VERIFIED_INFERRED"
         },
         {
           "allergen": "Fish (Cá/Nước mắm)",
           "risk_level": "HIGH",
           "source": "INFERRED",
-          "reason": "Nước mắm ăn kèm làm từ cá"
+          "reason": "Nước mắm ăn kèm làm từ cá",
+          "evidence_span": "cơm sườn chả",
+          "verification_status": "VERIFIED_INFERRED"
         }
       ],
       "dietary_notes": ["Có mỡ hành (Allium)", "Có dưa chua"],

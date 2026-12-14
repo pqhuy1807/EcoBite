@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { AuthGuard } from '@/components/auth/AuthGuard';
+import { ReviewModal } from '@/components/ReviewModal';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -28,7 +29,6 @@ import { extractApiErrorMessage } from '@/lib/api-client';
 import { formatDateTime, formatVND } from '@/lib/utils';
 import { orderService } from '@/services/order.service';
 import { paymentService } from '@/services/payment.service';
-import { reviewService } from '@/services/review.service';
 import type {
     OrderResponse,
     OrderStatus,
@@ -36,15 +36,7 @@ import type {
     QRPayloadResponse,
 } from '@/types/api';
 
-const CONSUMER_ROLES = ['CONSUMER', 'ADMIN'];
-
-const QUICK_REVIEW_TAGS = [
-    'Ngon',
-    'Đúng giờ',
-    'Đóng gói sạch sẽ',
-    'Giá hời',
-    'Phục vụ thân thiện',
-];
+const CONSUMER_ROLES = ['CONSUMER'];
 
 const STATUS_TABS: Array<{ key: 'ALL' | OrderStatus; label: string }> = [
     { key: 'ALL', label: 'Tất cả' },
@@ -89,7 +81,7 @@ function getPaymentBadgeVariant(
     }
 }
 
-export default function MyOrdersPage() {
+function MyOrdersContent() {
     const queryClient = useQueryClient();
     const [statusFilter, setStatusFilter] = useState<'ALL' | OrderStatus>('ALL');
     const [qrData, setQrData] = useState<QRPayloadResponse | null>(null);
@@ -98,9 +90,6 @@ export default function MyOrdersPage() {
 
     // Review modal state
     const [reviewOrder, setReviewOrder] = useState<OrderResponse | null>(null);
-    const [reviewRating, setReviewRating] = useState<number>(5);
-    const [reviewComment, setReviewComment] = useState<string>('');
-    const [reviewTags, setReviewTags] = useState<string[]>(['Ngon', 'Đúng giờ']);
     const [reviewedOrderIds, setReviewedOrderIds] = useState<Record<string, boolean>>({});
 
     const [toast, setToast] = useState<{
@@ -173,50 +162,6 @@ export default function MyOrdersPage() {
         },
     });
 
-    const reviewMutation = useMutation({
-        mutationFn: ({
-            orderId,
-            rating,
-            comment,
-            tags,
-        }: {
-            orderId: string;
-            rating: number;
-            comment: string | null;
-            tags: string[];
-        }) =>
-            reviewService.createOrderReview(orderId, {
-                rating,
-                comment,
-                tags,
-                photo_urls: [],
-            }),
-        onSuccess: (_res, vars) => {
-            setReviewedOrderIds((prev) => ({ ...prev, [vars.orderId]: true }));
-            setReviewOrder(null);
-            setToast({
-                message: 'Cảm ơn bạn đã gửi đánh giá! Xếp hạng cửa hàng đã được cập nhật.',
-                type: 'success',
-            });
-        },
-        onError: (err, vars) => {
-            const status = (err as { response?: { status?: number } })?.response?.status;
-            if (status === 409) {
-                setReviewedOrderIds((prev) => ({ ...prev, [vars.orderId]: true }));
-                setReviewOrder(null);
-                setToast({
-                    message: 'Bạn đã gửi đánh giá cho đơn hàng này trước đó.',
-                    type: 'info',
-                });
-                return;
-            }
-            setToast({
-                message: extractApiErrorMessage(err, 'Không thể gửi đánh giá cho đơn hàng này.'),
-                type: 'error',
-            });
-        },
-    });
-
     useEffect(() => {
         if (typeof window === 'undefined' || orders.length === 0) return;
         const params = new URLSearchParams(window.location.search);
@@ -254,30 +199,9 @@ export default function MyOrdersPage() {
 
     const openReviewModal = (order: OrderResponse) => {
         setReviewOrder(order);
-        setReviewRating(5);
-        setReviewComment('');
-        setReviewTags(['Ngon', 'Đúng giờ']);
-    };
-
-    const toggleReviewTag = (tag: string) => {
-        setReviewTags((prev) =>
-            prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
-        );
-    };
-
-    const handleSubmitReview = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!reviewOrder) return;
-        reviewMutation.mutate({
-            orderId: reviewOrder.id,
-            rating: reviewRating,
-            comment: reviewComment.trim() || null,
-            tags: reviewTags,
-        });
     };
 
     return (
-        <AuthGuard allowedRoles={CONSUMER_ROLES}>
             <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
                 <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
@@ -587,108 +511,31 @@ export default function MyOrdersPage() {
                 </Modal>
 
                 {/* Verified Review Modal */}
-                <Modal
+                <ReviewModal
                     isOpen={Boolean(reviewOrder)}
                     onClose={() => setReviewOrder(null)}
-                    title={`Đánh giá đơn ${reviewOrder?.order_code ?? ''}`}
-                >
-                    {reviewOrder && (
-                        <form onSubmit={handleSubmitReview} className="space-y-4">
-                            <div className="rounded-xl bg-gray-50 p-3 text-xs text-gray-600">
-                                <p className="font-semibold text-gray-900">
-                                    {reviewOrder.dish_name ?? 'Suất ăn giải cứu'}
-                                </p>
-                                <p>{reviewOrder.store_name ?? 'Cửa hàng đối tác'}</p>
-                            </div>
-
-                            <div>
-                                <p className="mb-2 text-xs font-semibold text-gray-700">
-                                    Mức độ hài lòng (1–5 sao)
-                                </p>
-                                <div className="flex items-center gap-1.5">
-                                    {[1, 2, 3, 4, 5].map((star) => (
-                                        <button
-                                            key={star}
-                                            type="button"
-                                            onClick={() => setReviewRating(star)}
-                                            aria-label={`${star} sao`}
-                                            className="rounded-lg p-1 transition-transform hover:scale-110"
-                                        >
-                                            <Star
-                                                className={`h-7 w-7 ${star <= reviewRating
-                                                    ? 'fill-amber-400 text-amber-400'
-                                                    : 'text-gray-300'
-                                                    }`}
-                                            />
-                                        </button>
-                                    ))}
-                                    <span className="ml-2 text-xs font-bold text-amber-700">
-                                        {reviewRating}/5 sao
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div>
-                                <p className="mb-2 text-xs font-semibold text-gray-700">
-                                    Nhận xét nhanh
-                                </p>
-                                <div className="flex flex-wrap gap-2">
-                                    {QUICK_REVIEW_TAGS.map((tag) => {
-                                        const selected = reviewTags.includes(tag);
-                                        return (
-                                            <button
-                                                key={tag}
-                                                type="button"
-                                                onClick={() => toggleReviewTag(tag)}
-                                                className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${selected
-                                                    ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
-                                                    : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
-                                                    }`}
-                                            >
-                                                {tag}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-
-                            <div>
-                                <label
-                                    htmlFor="review-comment"
-                                    className="mb-1.5 block text-xs font-semibold text-gray-700"
-                                >
-                                    Bình luận thêm (tùy chọn)
-                                </label>
-                                <textarea
-                                    id="review-comment"
-                                    rows={3}
-                                    value={reviewComment}
-                                    onChange={(e) => setReviewComment(e.target.value)}
-                                    placeholder="Chia sẻ trải nghiệm về chất lượng món ăn và thời gian nhận hàng..."
-                                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-emerald-500 focus:outline-none"
-                                />
-                            </div>
-
-                            <div className="flex justify-end gap-2 pt-2">
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => setReviewOrder(null)}
-                                >
-                                    Hủy
-                                </Button>
-                                <Button
-                                    type="submit"
-                                    size="sm"
-                                    isLoading={reviewMutation.isPending}
-                                >
-                                    Gửi đánh giá
-                                </Button>
-                            </div>
-                        </form>
-                    )}
-                </Modal>
+                    orderId={reviewOrder?.id ?? ''}
+                    orderCode={reviewOrder?.order_code}
+                    dishName={reviewOrder?.dish_name ?? 'Suất ăn giải cứu'}
+                    onSuccess={(review) => {
+                        const reviewedId = review.order_id || reviewOrder?.id;
+                        if (reviewedId) {
+                            setReviewedOrderIds((prev) => ({ ...prev, [reviewedId]: true }));
+                        }
+                        void queryClient.invalidateQueries({ queryKey: ['my-orders'] });
+                        setToast({
+                            message:
+                                'Cảm ơn bạn đã gửi đánh giá! Xếp hạng cửa hàng đã được cập nhật.',
+                            type: 'success',
+                        });
+                    }}
+                    onAlreadyReviewed={() => {
+                        if (reviewOrder) {
+                            setReviewedOrderIds((prev) => ({ ...prev, [reviewOrder.id]: true }));
+                        }
+                        void queryClient.invalidateQueries({ queryKey: ['my-orders'] });
+                    }}
+                />
 
                 {toast && (
                     <Toast
@@ -698,6 +545,13 @@ export default function MyOrdersPage() {
                     />
                 )}
             </div>
+    );
+}
+
+export default function MyOrdersPage() {
+    return (
+        <AuthGuard allowedRoles={CONSUMER_ROLES}>
+            <MyOrdersContent />
         </AuthGuard>
     );
 }

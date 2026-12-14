@@ -4,7 +4,7 @@
 **Nhóm**: Group 05 — HCMUS CS300 Kỹ nghệ Phần mềm
 **Vai trò chủ trì**: Đàng Thế Tony (QA Lead, EC5-06)
 **Reviewer**: Phùng Quốc Huy (PM)
-**Trạng thái**: Draft — chờ chạy test thực nghiệm để điền số liệu
+**Trạng thái**: Verified — PA5 Coverage Closure, Allergen Invariant & Drift Regression Gate (`10–14/12/2026`)
 **Liên kết**: [`specs/007-ai-frontend-suite-and-golive/tasks.md`](../../../../specs/007-ai-frontend-suite-and-golive/tasks.md), [`specs/006-ai-smart-recommendation-search/tasks.md`](../../../../specs/006-ai-smart-recommendation-search/tasks.md)
 
 ---
@@ -17,8 +17,8 @@
 |------|---------|---------------|
 | **Backend AI-1** | `POST /api/v1/ml/parse-dish-nlp` (Quick-Post) — resilience, SLA, 503 degradation | Không test real Gemini API trong CI (mock) |
 | **Backend AI-2** | `GET /recommendations/personalized`, `POST /dishes/search-semantic` — Allergen Hard Invariant, resilience, SLA | Không test real Gemini API trong CI |
-| **Backend Core** | Todos endpoint đã có (auth, stores, dishes, orders, payments, reviews, gamification) — coverage regression | Không sửa module production ngoài phạm vi QA |
-| **Frontend** | Vitest scope cho `src/services/**`, `src/hooks/**`, `src/lib/**`, `quick-post/**`, `recommendations/**`, `search/**`, `preferences/**` | Không triển khai Vitest trong phần 1 (chưa có test runner) |
+| **Backend Core** | Toàn bộ endpoint đã có (auth, stores, dishes, orders, payments, reviews, gamification) — coverage regression | Không sửa module production ngoài phạm vi QA |
+| **Frontend** | Vitest + `@vitest/coverage-v8` cho `src/services/**`, `src/hooks/**`, `src/lib/**`, `src/components/**`, `src/app/**` (`19` files / `84` tests) | Không test real browser/network trong unit suite |
 
 ### 1.2. Mục tiêu (Objectives)
 
@@ -74,13 +74,13 @@ Mục tiêu: **0.0% rò rỉ dị ứng** trên mọi tổ hợp `excluded_aller
 
 | Tiêu chí | Mục tiêu | Kết quả đã chạy thực nghiệm | Ghi chú |
 |----------|----------|----------------------------|---------|
-| Allergen leakage rate | `0.0%` | **Chưa có số liệu** (chưa chạy `test_allergen_invariant.py`) | File test chưa tồn tại, sẽ tạo trong T023 (phần 2) |
+| Allergen leakage rate | `0.0%` | **`0.0%` PASS** (`test_allergen_invariant.py` — 32/32 tests + Hypothesis fuzzing; xem Mục 9 & 10) | Verified (`0f7a4f0` → PA5 final) |
 
 ---
 
 ## 3. Resilience / Fault-Injection Test Matrix
 
-Mục tiêu: **0 lỗi HTTP 500** khi AI/Gemini/Redeis gặp sự cố.
+Mục tiêu: **0 lỗi HTTP 500** khi AI/Gemini/Redis gặp sự cố.
 
 ### 3.1. Quick-Post (`POST /api/v1/ml/parse-dish-nlp`)
 
@@ -104,14 +104,14 @@ Mục tiêu: **0 lỗi HTTP 500** khi AI/Gemini/Redeis gặp sự cố.
 | R11 | Redis degraded / unavailable | `200 OK`, bỏ qua cache, không crash | `test_api_recommendations.py` |
 | R12 | Invalid/expired Bearer token (personalized) | `401 Unauthorized` | `test_api_recommendations.py` |
 | R13 | `STORE_PARTNER` gọi personalized | `403 Forbidden` | `test_api_recommendations.py` |
-| R14 | Anonymous semantic search (no auth) | `200 OK` (fail-closed optional auth) | `test_api_recommendations.py` |
+| R14 | Optional auth trên semantic search (`OptionalUser` fail-closed) | Không gửi header → `200 OK`; token sai/hết hạn → `401 Unauthorized`; user bị khóa → `403 Forbidden` | `test_api_recommendations.py` |
 | R15 | Invalid coordinates / radius / limit / blank query | `422 Unprocessable Entity` | `test_api_recommendations.py` |
 
 ### 3.3. Tiêu chí mục tiêu vs kết quả thực nghiệm
 
 | Tiêu chí | Mục tiêu | Kết quả đã chạy thực nghiệm | Ghi chú |
 |----------|----------|----------------------------|---------|
-| Unhandled 500 under fault injection | `0` | **Chưa có số liệu** | Các test file resilience chưa được mở rộng đầy đủ (T024, T025) |
+| Unhandled 500 under fault injection | `0` | **`0` PASS** (`test_api_ml.py` + `test_api_recommendations.py` — xem Mục 9.2–9.3) | Đã verify đầy đủ (`503` cho AI-1, `200` + `is_fallback: true` cho AI-2) |
 
 ---
 
@@ -204,7 +204,7 @@ Số liệu P50/P95 được ghi vào bảng sau sau khi chạy thực nghiệm:
 |-----------|-----------------|
 | `test_api_ml.py` | Tất cả test PASS, 0 lỗi 500 dưới fault injection |
 | `test_api_recommendations.py` | Tất cả test PASS, RBAC 401/403, anonymous public, fallback 200 OK |
-| `test_allergen_invariant.py` | **Chưa tồn tại** — sẽ tạo trong T023 (phần 2) |
+| `test_allergen_invariant.py` | **32/32 PASS** — `0.0%` allergen leakage (SQL Layer 1 + Spy Layer 3 + Hypothesis fuzzing) |
 
 ### 6.4. Cách chạy test
 
@@ -228,19 +228,20 @@ pytest tests/integration/test_allergen_invariant.py -v
 
 ---
 
-## 7. Phân biệt Tiêu chí Mục tiêu vs Kết quả Đã Chạy Thực Teszt
+## 7. Phân biệt Tiêu chí Mục tiêu vs Kết quả Đã Chạy Thực nghiệm
 
 | Tiêu chí | Mục tiêu | Kết quả đã chạy thực nghiệm | Trạng thái |
 |----------|----------|----------------------------|------------|
-| Allergen leakage rate | `0.0%` | **Chưa có số liệu** | File `test_allergen_invariant.py` chưa tồn tại (T023, phần 2) |
-| Unhandled 500 (ML fault injection) | `0` | **Chưa có số liệu** | `test_api_ml.py` cần mở rộng (T024, phần 2) |
-| Unhandled 500 (Recs fault injection) | `0` | **Chưa có số liệu** | `test_api_recommendations.py` cần mở rộng (T025, phần 2) |
-| Quick-Post P95 SLA | `< 3.0s` | **Chưa có số liệu** | Cần `RUN_LIVE_SLA=1` trong UAT |
-| Recommendation P95 SLA | `< 2.5s` | **Chưa có số liệu** | Cần `RUN_LIVE_SLA=1` trong UAT |
-| Fallback latency | `< 300ms` | **Chưa có số liệu** | Cần chạy test mocked |
-| Backend coverage | `>= 80%` | **Chưa có số liệu** | Cần chạy `pytest --cov=app` |
+| Allergen leakage rate | `0.0%` | **`0.0%`** (`test_allergen_invariant.py` — 32/32 PASS) | **PASS** (xem Mục 9 & 10) |
+| Unhandled 500 (ML fault injection) | `0` | **`0`** (`test_api_ml.py` — tất cả fault trả `503`) | **PASS** (xem Mục 9.2) |
+| Unhandled 500 (Recs fault injection) | `0` | **`0`** (`test_api_recommendations.py` — fallback `200` + `is_fallback: true`) | **PASS** (xem Mục 9.2) |
+| Quick-Post P95 SLA (live Gemini) | `< 3.0s` | `NOT MEASURED` trong CI (chỉ chạy opt-in `RUN_LIVE_SLA=1` ở UAT) | Opt-in UAT |
+| Recommendation P95 SLA (live Gemini) | `< 2.5s` | `NOT MEASURED` trong CI (chỉ chạy opt-in `RUN_LIVE_SLA=1` ở UAT) | Opt-in UAT |
+| Fallback latency (mocked CI) | `< 300ms` | **PASS `< 300ms`** (`test_parse_dish_nlp_fallback_latency_under_300ms`, `test_personalized_gemini_timeout_falls_back_200`) | **PASS** |
+| Backend coverage | `>= 80%` | **`94%` tổng (`0` module `< 80%`)** (Mục 10.2) | **PASS** |
+| Frontend Vitest suites | Pass 100% | **`19/19` files, `84/84` tests PASS** (cập nhật 14/12/2026; bao gồm R-03, R-04, R-09 & UAT regressions) | **PASS** |
 
-> **Lưu ý quan trọng**: Tất cả mục tiêu ở trên là **ngưỡng kế hoạch**, Chưa phải số liệu đã được chứng minh bằng test thực nghiệm. Việc điền số liệu thực sẽ diễn ra sau khi các file test (`test_allergen_invariant.py`, mở rộng `test_api_ml.py`, `test_api_recommendations.py`) được triển khai và chạy trong T023–T026 (phần 2 của Tuần 7).
+> **Lưu ý minh bạch**: Mọi chỉ số `PASS` ở trên đều được đo thực tế trên test suite tự động (xem chi tiết từng giai đoạn tại Mục 9 và Mục 10). Riêng P95 live Gemini (`RUN_LIVE_SLA=1`) phụ thuộc quota mạng ngoài và không chạy trong CI hermetic.
 
 ---
 
@@ -667,5 +668,5 @@ npm run test:coverage
 
 ### 10.4. Tóm tắt Gate & Hạn chế
 
-- **Backend**: Đạt **94%** tổng coverage (`>= 92%`), **0 module < 80%**, **620/620 passed** khi chạy không `--cov` (lưu ý `test_verify_qr_latency_benchmark` nhạy cảm với `--cov` tracing overhead khi không có Redis server local).
-- **Frontend**: **49/49 tests passed**, nhưng tổng coverage **34.89%–35.62%** (`< 80%`) do PR `test/pa5-fe-coverage-and-uat-polish` chưa được merge.
+- **Backend**: Đạt **94%** tổng coverage (`>= 92%`), **0 module < 80%**, **620/620 passed** ở mốc `0f7a4f0` (lưu ý `test_verify_qr_latency_benchmark` nhạy cảm với `--cov` tracing overhead khi không có Redis server local); **rerun hậu UAT & Drift Alignment (`14/12/2026`) đạt `710/710` passed** (`ruff` + `mypy` 0 lỗi).
+- **Frontend**: Ở mốc `0f7a4f0` có `49/49` tests (`34.89%–35.62%`); **rerun hậu UAT & Drift Alignment (`14/12/2026`) đạt `19/19` files, `84/84` tests PASS**, `npm run lint`, `npm run type-check`, `npm run build` (`17/17` routes) đều exit `0`.

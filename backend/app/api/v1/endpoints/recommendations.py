@@ -93,6 +93,7 @@ async def get_personalized_recommendations(
         total=result["total"],
         user_location=result["user_location"],
         radius_km=result["radius_km"],
+        is_fallback=result.get("is_fallback", False),
     )
 
 

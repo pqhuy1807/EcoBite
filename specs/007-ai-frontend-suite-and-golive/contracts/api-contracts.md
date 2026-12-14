@@ -109,7 +109,7 @@ This document freezes the exact REST contracts consumed by the Sprint 5 Frontend
     "user_id": "a5e8c1b2-9d3e-4b2a-8c1f-2e3d4c5b6a7b",
     "preferred_categories": ["NOODLES", "VEGETARIAN"],
     "dietary_preference": "NONE",
-    "excluded_allergens": ["Peanuts (Đậu phộng)", "Crustaceans (Tôm/Cua)"],
+    "excluded_allergens": ["PEANUTS", "CRUSTACEANS"],
     "max_budget": 35000.0,
     "updated_at": "2026-11-28T08:00:00Z"
   }
@@ -125,13 +125,13 @@ This document freezes the exact REST contracts consumed by the Sprint 5 Frontend
   {
     "preferred_categories": ["NOODLES", "RICE"],
     "dietary_preference": "VEGETARIAN",
-    "excluded_allergens": ["Peanuts (Đậu phộng)", "Fish (Cá/Nước mắm)"],
+    "excluded_allergens": ["PEANUTS", "FISH"],
     "max_budget": 30000
   }
   ```
-- **Success Response — `200 OK`**: Updated `UserPreferenceResponse`.
+- **Success Response — `200 OK`**: Updated `UserPreferenceResponse` (sending `"max_budget": null` explicitly clears the cap).
 - **Error Responses**: `401 Unauthorized`, `403 Forbidden` (non-consumer), `422 Unprocessable Entity` (negative `max_budget` or invalid `dietary_preference`).
-- **Required Client Post-Action**: Immediately invalidate React Query keys `['preferences', 'me']`, `['recommendations']`, and `['semantic-search']`.
+- **Required Client Post-Action**: Immediately invalidate React Query keys `['user-preferences']`, `['recommendations']`, and `['semantic-search']`.
 
 ---
 
@@ -144,11 +144,11 @@ This document freezes the exact REST contracts consumed by the Sprint 5 Frontend
   - `lat` (`number`, required): Consumer latitude (`-90..90`)
   - `lng` (`number`, required): Consumer longitude (`-180..180`)
   - `radius_km` (`number`, optional, default `3.0`, range `1.0..10.0`)
-  - `limit` (`integer`, optional, default `3`, range `1..10`)
-- **Success Response — `200 OK`**:
+  - `top_k` (`integer`, optional, default `3`, range `1..10`)
+- **Success Response — `200 OK` (`PersonalizedRecommendationResponse`)**:
   ```json
   {
-    "recommendations": [
+    "items": [
       {
         "dish_id": "d7a1b3c9-1111-4444-8888-1234567890ab",
         "dish_name": "Phở gà ta đùi xé",
@@ -170,6 +170,9 @@ This document freezes the exact REST contracts consumed by the Sprint 5 Frontend
         "ai_justification": "Gợi ý cho bạn: Bạn thích món nước nóng buổi trưa. Phở Bắc cách 350m giảm 67% còn 18.000đ, còn 2 phần đến 13:30 — hoàn toàn không đậu phộng!"
       }
     ],
+    "total": 1,
+    "user_location": { "lat": 10.7769, "lng": 106.7009 },
+    "radius_km": 3.0,
     "is_fallback": false
   }
   ```
@@ -183,30 +186,21 @@ This document freezes the exact REST contracts consumed by the Sprint 5 Frontend
 
 - **Method & Path**: `POST /api/v1/dishes/search-semantic`
 - **Frontend Service**: `frontend/src/services/recommendation.service.ts::searchSemantic(payload)`
-- **Authorization**: Optional `Bearer <jwt>` (Public access allowed for guest exploration; when authenticated as `CONSUMER`, backend MUST automatically enforce the user's `UserPreference.excluded_allergens` at SQL Layer 1 in addition to any query-mentioned exclusions).
+- **Authorization**: **Fail-closed `OptionalUser`** (`Bearer <jwt>` optional — omitted header allows guest exploration; valid token enforces `UserPreference.excluded_allergens` at SQL Layer 1; invalid/expired token returns **`401 Unauthorized`** so allergy profiles are never silently bypassed; deactivated account returns **`403 Forbidden`**).
 - **Request Body (`SemanticSearchRequest`)**:
   ```json
   {
     "query": "Món nước nóng dưới 30k gần đây không đậu phộng",
-    "latitude": 10.7769,
-    "longitude": 106.7009,
-    "radius_km": 5.0
+    "lat": 10.7769,
+    "lng": 106.7009,
+    "radius_km": 5.0,
+    "top_k": 10
   }
   ```
 - **Success Response — `200 OK` (`SemanticSearchResponse`)**:
   ```json
   {
-    "query": "Món nước nóng dưới 30k gần đây không đậu phộng",
-    "parsed_intent": {
-      "max_price": 30000.0,
-      "categories": ["NOODLES"],
-      "dietary_preference": null,
-      "excluded_allergens": ["Peanuts (Đậu phộng)"],
-      "keywords": ["nước", "nóng"]
-    },
-    "total": 1,
-    "is_fallback": false,
-    "results": [
+    "items": [
       {
         "dish_id": "d7a1b3c9-1111-4444-8888-1234567890ab",
         "dish_name": "Phở gà ta đùi xé",
@@ -227,7 +221,16 @@ This document freezes the exact REST contracts consumed by the Sprint 5 Frontend
         "allergens": [],
         "ai_justification": "Phở nóng 18.000đ dưới ngân sách 30k, cách 350m, không chứa đậu phộng."
       }
-    ]
+    ],
+    "total": 1,
+    "extracted_filters": {
+      "max_price": 30000.0,
+      "categories": ["NOODLES"],
+      "dietary_preference": null,
+      "excluded_allergens": ["PEANUTS"],
+      "keywords": ["nước", "nóng"]
+    },
+    "is_fallback": false
   }
   ```
 - **Error & Resilience Matrix (`EC5-06`)**:

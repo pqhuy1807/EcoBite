@@ -40,6 +40,7 @@ class PersonalizedRecommendationResponse(BaseModel):
     total: int
     user_location: dict[str, float]
     radius_km: float
+    is_fallback: bool = False
 
 
 class SemanticSearchFilter(BaseModel):
