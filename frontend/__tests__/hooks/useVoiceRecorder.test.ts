@@ -186,4 +186,52 @@ describe('useVoiceRecorder', () => {
         unmount();
         expect(stopTrackMock).toHaveBeenCalledTimes(1);
     });
+
+    it('xử lý các nhánh UNSUPPORTED, NO_MICROPHONE, UNKNOWN, recorder.onerror và resetRecording', async () => {
+        // NotFoundError -> NO_MICROPHONE
+        const notFound = new Error('No mic');
+        notFound.name = 'NotFoundError';
+        getUserMediaMock.mockRejectedValueOnce(notFound);
+
+        const { result } = renderHook(() => useVoiceRecorder());
+        await act(async () => {
+            await result.current.startRecording();
+        });
+        expect(result.current.errorCode).toBe('NO_MICROPHONE');
+
+        // Generic error -> UNKNOWN
+        getUserMediaMock.mockRejectedValueOnce(new Error('Hardware busy'));
+        await act(async () => {
+            await result.current.startRecording();
+        });
+        expect(result.current.errorCode).toBe('UNKNOWN');
+
+        // Trigger recorder.onerror then resetRecording
+        await act(async () => {
+            await result.current.startRecording();
+        });
+        act(() => {
+            MockMediaRecorder.lastInstance?.onerror?.(new Event('error'));
+        });
+        expect(result.current.errorCode).toBe('UNKNOWN');
+
+        act(() => {
+            result.current.resetRecording();
+        });
+        expect(result.current.status).toBe('idle');
+        expect(result.current.audioBlob).toBeNull();
+
+        // Unsupported MediaRecorder
+        Object.defineProperty(globalThis, 'MediaRecorder', {
+            writable: true,
+            configurable: true,
+            value: undefined,
+        });
+        const unsupported = renderHook(() => useVoiceRecorder());
+        expect(unsupported.result.current.isSupported).toBe(false);
+        await act(async () => {
+            await unsupported.result.current.startRecording();
+        });
+        expect(unsupported.result.current.errorCode).toBe('UNSUPPORTED');
+    });
 });

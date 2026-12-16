@@ -241,4 +241,177 @@ describe('EC5-04: QuickPostDraftEditor & VoiceQuickPostPanel', () => {
 
         expect(screen.getByRole('alert')).toHaveTextContent(/503|thủ công/i);
     });
+
+    it('QuickPostDraftEditor xử lý lỗi validate giờ nhận, thêm/xóa dị ứng, sửa ghi chú, xóa thẻ và lỗi API khi đăng', async () => {
+        const extractionWithEvidence: QuickPostExtractionResponse = {
+            ...MOCK_EXTRACTION,
+            items: [
+                {
+                    ...MOCK_EXTRACTION.items[0],
+                    allergens: [
+                        {
+                            allergen: 'Fish (Cá/Nước mắm)',
+                            risk_level: 'HIGH',
+                            source: 'EXPLICIT',
+                            reason: 'Có mắm ruốc',
+                            evidence_span: 'mắm ruốc',
+                            verification_status: 'VERIFIED_TEXT',
+                        },
+                    ],
+                },
+            ],
+        };
+
+        render(
+            <QuickPostDraftEditor
+                extraction={extractionWithEvidence}
+                menuItems={MENU_ITEMS}
+                onPublished={vi.fn()}
+                onCancel={vi.fn()}
+            />
+        );
+
+        // Expand Spec 008 evidence_span popover
+        fireEvent.click(
+            screen.getByRole('button', { name: /Xem giải thích Fish/i })
+        );
+        expect(screen.getByText(/Bằng chứng: “mắm ruốc”/i)).toBeInTheDocument();
+        expect(screen.getByText(/VERIFIED_TEXT/i)).toBeInTheDocument();
+
+        // Add an EU allergen from dropdown
+        const addSelect = screen.getByLabelText(
+            /Thêm chất gây dị ứng cho Bún bò Huế/i
+        );
+        fireEvent.change(addSelect, { target: { value: 'Sesame (Mè/Vừng)' } });
+        fireEvent.click(screen.getByRole('button', { name: /^Thêm$/i }));
+        expect(
+            screen.getByRole('button', { name: /Xóa cảnh báo Sesame/i })
+        ).toBeInTheDocument();
+
+        // Remove allergen warning
+        fireEvent.click(
+            screen.getByRole('button', { name: /Xóa cảnh báo Sesame/i })
+        );
+        expect(
+            screen.queryByRole('button', { name: /Xóa cảnh báo Sesame/i })
+        ).not.toBeInTheDocument();
+
+        // Edit dietary notes & invalid pickup time
+        fireEvent.change(screen.getByLabelText(/Ghi chú khẩu vị/i), {
+            target: { value: 'Không hành, Hộp bã mía' },
+        });
+        fireEvent.change(screen.getByLabelText(/Giờ kết thúc nhận/i), {
+            target: { value: '16:00' },
+        });
+        fireEvent.click(
+            screen.getByRole('button', { name: /Đăng toàn bộ lên Radar/i })
+        );
+        expect(screen.getByRole('alert')).toHaveTextContent(
+            /Giờ kết thúc nhận món phải sau giờ bắt đầu/i
+        );
+
+        // Fix pickup end but set out-of-bounds rule discount time
+        fireEvent.change(screen.getByLabelText(/Giờ kết thúc nhận/i), {
+            target: { value: '21:00' },
+        });
+        fireEvent.change(screen.getByLabelText(/Giờ giảm sâu/i), {
+            target: { value: '22:00' },
+        });
+        fireEvent.click(
+            screen.getByRole('button', { name: /Đăng toàn bộ lên Radar/i })
+        );
+        expect(screen.getByRole('alert')).toHaveTextContent(/khung giờ nhận món/i);
+
+        // Clear rule discount and simulate server error on batch publish
+        fireEvent.change(screen.getByLabelText(/Giờ giảm sâu/i), {
+            target: { value: '' },
+        });
+        vi.mocked(dishService.batchCreateSurplusDishes).mockRejectedValueOnce(
+            new Error('Batch failed')
+        );
+        fireEvent.click(
+            screen.getByRole('button', { name: /Đăng toàn bộ lên Radar/i })
+        );
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+            /Batch failed/i
+        );
+
+        // Remove only remaining card -> shows empty draft state
+        fireEvent.click(
+            screen.getByRole('button', { name: /Xóa thẻ Bún bò Huế/i })
+        );
+        expect(
+            screen.getByText(/Bạn đã xóa hết thẻ nháp/i)
+        ).toBeInTheDocument();
+    });
+
+    it('VoiceQuickPostPanel hỗ trợ điền câu mẫu, tải/xóa file âm thanh, báo lỗi vượt 10MB, lỗi API khác 503 và gọi onExtracted khi thành công', async () => {
+        const onExtracted = vi.fn();
+        const onFallback = vi.fn();
+
+        const { container } = render(
+            <VoiceQuickPostPanel
+                onExtracted={onExtracted}
+                onFallbackToManual={onFallback}
+            />
+        );
+
+        // Click Điền câu mẫu & manual fallback link
+        fireEvent.click(screen.getByRole('button', { name: /Điền câu mẫu/i }));
+        expect(
+            (
+                screen.getByLabelText(
+                    /Mô tả lô món dư bằng tiếng Việt/i
+                ) as HTMLTextAreaElement
+            ).value
+        ).toContain('bún bò Huế');
+
+        fireEvent.click(
+            screen.getByRole('button', { name: /Nhập thủ công thay thế/i })
+        );
+        expect(onFallback).toHaveBeenCalled();
+
+        // Reject oversized file (> 10 MB)
+        const fileInput = container.querySelector(
+            'input[type="file"]'
+        ) as HTMLInputElement;
+        const hugeFile = new File(
+            [new Uint8Array(10 * 1024 * 1024 + 512)],
+            'huge.mp3',
+            { type: 'audio/mpeg' }
+        );
+        fireEvent.change(fileInput, { target: { files: [hugeFile] } });
+        expect(screen.getByRole('alert')).toHaveTextContent(/10 MB/i);
+
+        // Accept valid audio file & clear it
+        const okFile = new File([new Uint8Array(1024)], 'voice.mp3', {
+            type: 'audio/mpeg',
+        });
+        fireEvent.change(fileInput, { target: { files: [okFile] } });
+        expect(screen.getByText(/Đã chọn tệp: voice\.mp3/i)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Xóa âm thanh/i }));
+        expect(
+            screen.queryByText(/Đã chọn tệp: voice\.mp3/i)
+        ).not.toBeInTheDocument();
+
+        // Non-503 API error shows alert without triggering manual fallback
+        vi.mocked(mlService.parseDishNlp).mockRejectedValueOnce({
+            isAxiosError: true,
+            response: { status: 422, data: { detail: 'Empty audio input' } },
+        });
+        fireEvent.click(screen.getByRole('button', { name: /Phân tích bằng AI/i }));
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+            /Empty audio input|Không thể phân tích/i
+        );
+
+        // Successful extraction triggers onExtracted
+        vi.mocked(mlService.parseDishNlp).mockResolvedValueOnce(MOCK_EXTRACTION);
+        fireEvent.click(screen.getByRole('button', { name: /Phân tích bằng AI/i }));
+        await waitFor(() => {
+            expect(onExtracted).toHaveBeenCalledWith(
+                MOCK_EXTRACTION,
+                expect.stringContaining('bún bò Huế')
+            );
+        });
+    });
 });

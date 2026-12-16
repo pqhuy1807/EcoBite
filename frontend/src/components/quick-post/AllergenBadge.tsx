@@ -66,6 +66,14 @@ export function AllergenBadge({ warning, onRemove }: AllergenBadgeProps) {
                         Mức độ rủi ro: {warning.risk_level} • Nguồn: {meta.label}
                     </p>
                     <p className="mt-0.5">{rationaleText}</p>
+                    {warning.evidence_span && (
+                        <p className="mt-1 rounded bg-gray-50 px-1.5 py-0.5 text-[10px] text-gray-600">
+                            Bằng chứng: “{warning.evidence_span}”
+                            {warning.verification_status
+                                ? ` (${warning.verification_status})`
+                                : ''}
+                        </p>
+                    )}
                     {!isExplicit && (
                         <p className="mt-1 text-[10px] text-amber-700">
                             {AI_ALLERGEN_NON_MEDICAL_DISCLAIMER}

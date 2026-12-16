@@ -411,6 +411,8 @@ export interface NLPAllergenWarning {
     risk_level: AllergenRiskLevel | string;
     source: DetectionSource | string;
     reason?: string | null;
+    evidence_span?: string | null;
+    verification_status?: string | null;
 }
 
 export interface SurplusDishDraftItem {

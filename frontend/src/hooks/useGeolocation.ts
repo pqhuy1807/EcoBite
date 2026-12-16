@@ -29,7 +29,11 @@ export function useGeolocation() {
     });
 
     const requestLocation = useCallback(() => {
-        if (typeof window === 'undefined' || !('geolocation' in navigator)) {
+        if (
+            typeof window === 'undefined' ||
+            typeof navigator === 'undefined' ||
+            !navigator.geolocation?.getCurrentPosition
+        ) {
             setState({
                 coords: DEFAULT_HCMC_COORDS,
                 isLoading: false,

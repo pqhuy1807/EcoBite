@@ -10,7 +10,7 @@
 
 - [ ] **W8-T001** [US1] [Phúc] Verify `docker compose config --quiet` and boot clean 4-service stack (`docker compose up -d --build` + `alembic upgrade head` + `python -m app.db.seed`), confirming all 4 containers (`postgres`, `redis`, `backend`, `frontend`) are `healthy` and CORS/API connectivity works end-to-end
 - [ ] **W8-T002** [P] [US1] [Huy] Verify live AI-1 (`POST /api/v1/ml/parse-dish-nlp`) and AI-2 (`GET /recommendations/personalized`, `POST /dishes/search-semantic`) inside the running Docker backend container with real Gemini API key and seeded TP.HCM catalog
-- [ ] **W8-T003** [P] [US2] [Thịnh] Restore `@vitest/coverage-v8@5.1.1` via `cd frontend && npm ci --legacy-peer-deps`, execute `npm run test:coverage` cleanly (exit `0`), and share per-file FE coverage baseline with Tony
+- [x] **W8-T003** [P] [US2] [Thịnh] Restore `@vitest/coverage-v8@5.1.1` via `cd frontend && npm ci --legacy-peer-deps`, execute `npm run test:coverage` cleanly (exit `0`), and share per-file FE coverage baseline with Tony
 - [ ] **W8-T004** [P] [US2] [Tony] Audit and deduplicate `backend/tests/test_allergen_invariant.py` vs `backend/tests/integration/test_allergen_invariant.py` (merge unique cases into `tests/integration/test_allergen_invariant.py` and remove duplicate file)
 
 **Checkpoint 1**: Clean 4-service Docker stack running live; FE coverage runner unblocked; test tree clean.
@@ -22,7 +22,7 @@
 - [ ] **W8-T005** [P] [US2] [Phúc] Create `backend/tests/unit/test_payment_repo.py` covering create/lookup/update/commit/flush paths to raise `app/repositories/payment_repo.py` from `37%` to `>= 85%`
 - [ ] **W8-T006** [P] [US2] [Phúc] Expand unit tests for `app/repositories/dish_repo.py` (`69%` → `>= 85%`) and `app/services/order_service.py` (`62%` → `>= 80%`) covering atomic decrement edge cases, cancellation stock restore, and status guard branches
 - [ ] **W8-T007** [P] [US2] [Tony] Add unit/integration tests raising the 4 remaining sub-80% backend modules (`app/api/v1/endpoints/auth.py` `79%`, `app/services/auth.py` `73%`, `app/api/v1/endpoints/ml.py` `72%`, `app/db/session.py` `60%`) to `>= 80%`
-- [ ] **W8-T008** [P] [US2] [Thịnh] Add Vitest suites in `frontend/__tests__/` for high-priority FE modules (`src/lib/api-client.ts`, `src/lib/allergens.ts`, `ml/preference/recommendation` services, and AI components) and confirm all 4 FE gates (`lint`, `type-check`, `test:coverage`, `build`) exit `0`
+- [x] **W8-T008** [P] [US2] [Thịnh] Add Vitest suites in `frontend/__tests__/` for high-priority FE modules (`src/lib/api-client.ts`, `src/lib/allergens.ts`, `ml/preference/recommendation` services, and AI components) and confirm all 4 FE gates (`lint`, `type-check`, `test:coverage`, `build`) exit `0`
 - [ ] **W8-T009** [US2] [Tony] Re-run official BE (`pytest tests/ --cov=app --cov-report=term-missing`) and FE (`npm run test:coverage`) measurements and update Section 5 of `docs/project_management/pa5_sprint5/03_PA5_AI_Test_Plan.md` (removing all `BLOCKED` / `NOT MEASURED` entries)
 
 **Checkpoint 2**: Verified Backend (`>= 92%`) and Frontend coverage reports recorded in `03_PA5_AI_Test_Plan.md`.
