@@ -207,4 +207,67 @@ describe('MyOrdersPage — VNPay Retry & QR Guard', () => {
         });
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['my-orders'] });
     });
+
+    it('hỗ trợ lọc tab trạng thái, hủy đơn chưa thanh toán, mở QR modal và bảo vệ nút Hủy với đơn đã PAID', async () => {
+        Object.assign(navigator, {
+            clipboard: {
+                writeText: vi.fn().mockResolvedValue(undefined),
+            },
+        });
+
+        vi.mocked(orderService.getMyOrders).mockResolvedValue([
+            makeOrder({
+                id: 'ord-cod-cancel',
+                order_code: 'EB-COD-CANCEL',
+                payment_method: 'COD',
+                payment_status: 'PENDING',
+                status: 'CONFIRMED',
+            }),
+            makeOrder({
+                id: 'ord-paid-lock',
+                order_code: 'EB-PAID-LOCK',
+                payment_method: 'VNPAY',
+                payment_status: 'PAID',
+                status: 'READY_FOR_PICKUP',
+            }),
+        ]);
+        vi.mocked(orderService.cancelOrder).mockResolvedValueOnce(
+            makeOrder({ id: 'ord-cod-cancel', status: 'CANCELLED' })
+        );
+        vi.mocked(orderService.issueOrderQr).mockResolvedValueOnce({
+            order_id: 'ord-paid-lock',
+            order_code: 'EB-PAID-LOCK',
+            qr_payload: 'ecobite://pickup?order_id=ord-paid-lock&sig=hmac',
+            nonce: 'n1',
+            expires_at: '2026-12-16T22:00:00Z',
+            is_used: false,
+        });
+
+        renderWithQueryClient(<MyOrdersPage />);
+
+        expect(await screen.findByText(/EB-COD-CANCEL/)).toBeInTheDocument();
+        expect(screen.getByText('Đã thanh toán • Không thể hủy')).toBeInTheDocument();
+
+        // Issue QR and copy payload
+        const qrButtons = screen.getAllByRole('button', { name: /Xem mã QR/i });
+        fireEvent.click(qrButtons[1]);
+        expect(
+            await screen.findByText('ecobite://pickup?order_id=ord-paid-lock&sig=hmac')
+        ).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Sao chép/i }));
+        expect(await screen.findByText('Đã copy')).toBeInTheDocument();
+        fireEvent.click(screen.getAllByRole('button', { name: /^Đóng$/i })[0]);
+
+        // Cancel unpaid order
+        fireEvent.click(screen.getByRole('button', { name: /Hủy đơn/i }));
+        await waitFor(() => {
+            expect(orderService.cancelOrder).toHaveBeenCalledWith('ord-cod-cancel');
+        });
+
+        // Filter tab
+        fireEvent.click(screen.getByRole('button', { name: /Hoàn thành/i }));
+        await waitFor(() => {
+            expect(orderService.getMyOrders).toHaveBeenCalledWith('COMPLETED');
+        });
+    });
 });

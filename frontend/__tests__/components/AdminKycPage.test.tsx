@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AdminKycPage from '@/app/admin/page';
 import { storeService } from '@/services/store.service';
@@ -78,5 +78,97 @@ describe('AdminKycPage (H14 - XSS URL Guard)', () => {
         // Both malicious URLs render the safe warning badge instead
         const invalidBadges = screen.getAllByText('Liên kết giấy phép không hợp lệ');
         expect(invalidBadges).toHaveLength(2);
+    });
+
+    it('xử lý phê duyệt, từ chối kèm lý do bắt buộc, danh sách rỗng và nút Thử lại khi lỗi API', async () => {
+        vi.mocked(storeService.getPendingStores)
+            .mockRejectedValueOnce(new Error('Admin API down'))
+            .mockResolvedValueOnce([
+                {
+                    id: 'store-a',
+                    name: 'Cơm Tấm A',
+                    address: '10 Lê Lợi',
+                    phone: '0901234567',
+                    description: 'Cơm tấm ngon',
+                    kyc_status: 'PENDING',
+                    kyc_license_url: null,
+                },
+                {
+                    id: 'store-b',
+                    name: 'Phở B',
+                    address: '20 Hai Bà Trưng',
+                    kyc_status: 'PENDING',
+                    kyc_license_url: 'https://cdn.ecobite.vn/b.jpg',
+                },
+            ]);
+
+        vi.mocked(storeService.reviewStoreKyc)
+            .mockResolvedValueOnce({
+                store_id: 'store-a',
+                kyc_status: 'APPROVED',
+                reject_reason: null,
+                reviewed_at: '2026-12-16T00:00:00Z',
+            })
+            .mockResolvedValueOnce({
+                store_id: 'store-b',
+                kyc_status: 'REJECTED',
+                reject_reason: 'Ảnh mờ',
+                reviewed_at: '2026-12-16T00:00:00Z',
+            });
+
+        render(<AdminKycPage />);
+
+        expect(await screen.findByText('Admin API down')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Thử lại/i }));
+
+        expect(await screen.findByText('Cơm Tấm A')).toBeInTheDocument();
+        expect(
+            screen.getByText(/Chưa đính kèm liên kết giấy chứng nhận ATVSTP/i)
+        ).toBeInTheDocument();
+
+        // Approve store-a
+        const approveButtons = screen.getAllByRole('button', {
+            name: /Phê duyệt \(APPROVED\)/i,
+        });
+        fireEvent.click(approveButtons[0]);
+
+        await waitFor(() => {
+            expect(storeService.reviewStoreKyc).toHaveBeenCalledWith(
+                'store-a',
+                'APPROVED'
+            );
+        });
+        expect(
+            await screen.findByText(/Đã phê duyệt cửa hàng "Cơm Tấm A"/i)
+        ).toBeInTheDocument();
+
+        // Reject store-b: test cancel & confirm with reason
+        fireEvent.click(screen.getByRole('button', { name: /^Từ chối$/i }));
+        const confirmRejectBtn = screen.getByRole('button', {
+            name: /Xác nhận từ chối \(REJECTED\)/i,
+        });
+        expect(confirmRejectBtn).toBeDisabled();
+
+        fireEvent.click(screen.getByRole('button', { name: /^Hủy$/i }));
+        fireEvent.click(screen.getByRole('button', { name: /^Từ chối$/i }));
+        fireEvent.change(screen.getByLabelText(/Lý do từ chối hồ sơ/i), {
+            target: { value: 'Ảnh mờ' },
+        });
+        fireEvent.click(
+            screen.getByRole('button', { name: /Xác nhận từ chối \(REJECTED\)/i })
+        );
+
+        await waitFor(() => {
+            expect(storeService.reviewStoreKyc).toHaveBeenCalledWith(
+                'store-b',
+                'REJECTED',
+                'Ảnh mờ'
+            );
+        });
+        expect(
+            await screen.findByText(
+                /Không có hồ sơ cửa hàng nào đang chờ duyệt/i
+            )
+        ).toBeInTheDocument();
     });
 });
