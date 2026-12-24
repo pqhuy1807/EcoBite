@@ -95,6 +95,7 @@ class PaymentTransactionRepository:
                 selectinload(PaymentTransaction.order),
             )
             .order_by(PaymentTransaction.created_at.desc(), PaymentTransaction.id.desc())
+            .limit(1)
         )
         result = await self.db.execute(stmt)
         return result.scalars().first()
@@ -172,6 +173,7 @@ class PaymentTransactionRepository:
                 selectinload(PaymentTransaction.order),
             )
             .order_by(PaymentTransaction.created_at.desc(), PaymentTransaction.id.desc())
+            .limit(1)
         )
         result = await self.db.execute(stmt)
         return result.scalars().first()

@@ -281,6 +281,24 @@ class PaymentService:
             logger.warning("IPN for non-existent order txn_ref=%s", txn_ref)
             return {"RspCode": "01", "Message": "Order not found"}
 
+        # 4b. Idempotency shortcut: if a verified transaction already exists,
+        # do not re-process even if the IPN is re-sent.  Use get_verified_by_txn_ref
+        # (with .limit(1) hardening) to avoid MultipleResultsFound on multi-attempt orders.
+        already_verified = await self.payments.get_verified_by_txn_ref(txn_ref)
+        if already_verified and already_verified.is_verified:
+            logger.info("IPN already verified for txn_ref=%s", txn_ref)
+            return {"RspCode": "02", "Message": "Transaction already processed"}
+
+        # 4c. State-machine guard: only PENDING VNPay orders can be (re)settled.
+        # A PAID/CANCELLED/EXPIRED/COMPLETED order must not transition again.
+        if order.payment_status != PaymentStatus.PENDING:
+            logger.warning(
+                "IPN ignored for non-PENDING order txn_ref=%s (payment_status=%s)",
+                txn_ref,
+                order.payment_status,
+            )
+            return {"RspCode": "02", "Message": "Transaction already processed"}
+
         # 5. Check amount matches
         if order.total_amount != amount_vnd:
             logger.error(
@@ -308,11 +326,13 @@ class PaymentService:
                     "Message": "Transaction is being processed, please retry",
                 }
 
-            # 7. Check for duplicate processing
+            # 7. Check for duplicate processing — any existing transaction
+            # (verified or not) blocks re-processing to guarantee exactly-once
+            # inventory restore and idempotent IPN handling.
             existing_transaction = await self.payments.get_by_txn_ref(txn_ref)
 
-            if existing_transaction and existing_transaction.is_verified:
-                logger.info("Duplicate IPN already verified for txn_ref=%s", txn_ref)
+            if existing_transaction:
+                logger.info("Duplicate IPN for txn_ref=%s", txn_ref)
                 return {"RspCode": "02", "Message": "Transaction already processed"}
 
             # 8. Process based on VNPay response code AND transaction status
