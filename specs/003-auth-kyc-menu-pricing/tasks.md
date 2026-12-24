@@ -147,7 +147,7 @@ description: "Dependency-ordered TDD task list for EcoBite Feature 003 — Auth,
 
 - [X] T031 [US5] (Phúc) Implement deterministic `DishService.calculate_time_shifted_discount`, `get_countdown_to_final_rush`, and dynamic `current_price` / `is_rule_discount_active` serialization in `backend/app/services/dish_service.py`
 - [X] T032 [US5] (Thịnh) Implement live `CountdownTimer` component (`frontend/src/components/CountdownTimer.tsx`) and `-50%` / `-70%` rush badge UI in `frontend/src/app/store/dishes/page.tsx` and `frontend/src/components/DishCard.tsx`
-- [ ] T033 [US5] (Phúc | Tony) Fix wall-clock persistence bug in `DishService._build_dish()` (`backend/app/services/dish_service.py`) so `dish.rescue_price` always stores the canonical `50%` standard rescue price (or explicit `override_discounted_price`) even when created during the final 45-minute rush window, while `serialize_dish()` computes dynamic `current_price`, and add a regression test in `backend/tests/unit/test_dish_service.py`
+- [X] T033 [US5] (Phúc | Tony) Fix wall-clock persistence bug in `DishService._build_dish()` (`backend/app/services/dish_service.py`) so `dish.rescue_price` always stores the canonical `50%` standard rescue price (or explicit `override_discounted_price`) even when created during the final 45-minute rush window, while `serialize_dish()` computes dynamic `current_price`, and add a regression test in `backend/tests/unit/test_dish_service.py`
 
 **Checkpoint**: Pricing engine is 100% deterministic at every hour of the day and covered by both pytest and Vitest.
 
