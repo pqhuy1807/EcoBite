@@ -310,7 +310,13 @@ class TestPaymentServiceIPNProcessing:
         mock_order = MagicMock(spec=Order)
         mock_order.total_amount = Decimal("10000.00")
         mock_order.order_code = "EB20261118"
+        mock_order.payment_status = PaymentStatus.PENDING
         service.orders.get_by_order_code = AsyncMock(return_value=mock_order)
+
+        # Mock payment repo: no verified transaction yet
+        mock_payment_repo = MagicMock()
+        mock_payment_repo.get_verified_by_txn_ref = AsyncMock(return_value=None)
+        service.payments = mock_payment_repo
 
         params = {
             "vnp_TxnRef": "EB20261118",
@@ -463,9 +469,7 @@ class TestPaymentServiceIdempotency:
         # Mock payment repo: no existing/verified transaction
         mock_payment_repo = MagicMock()
         mock_payment_repo.get_by_txn_ref = AsyncMock(return_value=None)
-        mock_payment_repo.get_verified_by_txn_ref = AsyncMock(
-            return_value=MagicMock(is_verified=True),
-        )
+        mock_payment_repo.get_verified_by_txn_ref = AsyncMock(return_value=None)
         mock_payment_repo.create_transaction = AsyncMock(return_value=MagicMock())
         service.payments = mock_payment_repo
 
@@ -545,6 +549,9 @@ class TestPaymentServiceIdempotency:
         mock_order = MagicMock(spec=Order)
         mock_order.total_amount = Decimal("10000.00")
         mock_order.order_code = "EB20261118"
+        mock_order.payment_method = PaymentMethod.VNPAY
+        mock_order.payment_status = PaymentStatus.PENDING
+        mock_order.status = OrderStatus.CONFIRMED
         service.orders.get_by_order_code = AsyncMock(return_value=mock_order)
 
         mock_payment_repo = MagicMock()
@@ -687,3 +694,218 @@ class TestPaymentServiceCreateUrl:
                 )
 
             assert exc_info.value.status_code == status.HTTP_403_FORBIDDEN
+
+
+# ==============================================================================
+# 5. Eligibility Rejection Tests (T007 — Sandbox polish)
+# ==============================================================================
+
+
+class TestPaymentServiceEligibilityRejections:
+    """Test create_vnpay_payment_url eligibility guards: 404/409/410."""
+
+    @pytest.mark.asyncio
+    async def test_create_vnpay_payment_url_404_missing_order(self) -> None:
+        """Missing order → HTTP 404."""
+        mock_db = AsyncMock()
+        service = PaymentService(mock_db)
+        mock_order_repo = MagicMock()
+        mock_order_repo.get_by_id = AsyncMock(return_value=None)
+        service.orders = mock_order_repo
+
+        with patch("app.services.payment_service.settings.VNP_HASH_SECRET", "test_secret"):
+            with pytest.raises(HTTPException) as exc_info:
+                await service.create_vnpay_payment_url(
+                    order_id=str(uuid.uuid4()),
+                    consumer_id=str(uuid.uuid4()),
+                    client_ip="127.0.0.1",
+                )
+        assert exc_info.value.status_code == status.HTTP_404_NOT_FOUND
+
+    @pytest.mark.asyncio
+    async def test_create_vnpay_payment_url_409_cod_payment_method(self) -> None:
+        """COD order → HTTP 409 (only VNPay orders can create URL)."""
+        mock_db = AsyncMock()
+        service = PaymentService(mock_db)
+
+        mock_order = MagicMock(spec=Order)
+        mock_order.id = uuid.uuid4()
+        mock_order.order_code = "EB20261118"
+        mock_order.total_amount = Decimal("10000.00")
+        mock_order.payment_method = PaymentMethod.COD
+        mock_order.payment_status = PaymentStatus.PENDING
+        mock_order.status = OrderStatus.CONFIRMED
+        mock_order.consumer_id = uuid.uuid4()
+
+        mock_order_repo = MagicMock()
+        mock_order_repo.get_by_id = AsyncMock(return_value=mock_order)
+        service.orders = mock_order_repo
+
+        with patch("app.services.payment_service.settings.VNP_HASH_SECRET", "test_secret"):
+            with pytest.raises(HTTPException) as exc_info:
+                await service.create_vnpay_payment_url(
+                    order_id=str(mock_order.id),
+                    consumer_id=str(mock_order.consumer_id),
+                    client_ip="127.0.0.1",
+                )
+        assert exc_info.value.status_code == status.HTTP_409_CONFLICT
+
+    @pytest.mark.asyncio
+    async def test_create_vnpay_payment_url_409_non_pending_payment_status(self) -> None:
+        """Non-PENDING payment_status → HTTP 409."""
+        mock_db = AsyncMock()
+        service = PaymentService(mock_db)
+
+        mock_order = MagicMock(spec=Order)
+        mock_order.id = uuid.uuid4()
+        mock_order.order_code = "EB20261118"
+        mock_order.total_amount = Decimal("10000.00")
+        mock_order.payment_method = PaymentMethod.VNPAY
+        mock_order.payment_status = PaymentStatus.PAID
+        mock_order.status = OrderStatus.CONFIRMED
+        mock_order.consumer_id = uuid.uuid4()
+
+        mock_order_repo = MagicMock()
+        mock_order_repo.get_by_id = AsyncMock(return_value=mock_order)
+        service.orders = mock_order_repo
+
+        with patch("app.services.payment_service.settings.VNP_HASH_SECRET", "test_secret"):
+            with pytest.raises(HTTPException) as exc_info:
+                await service.create_vnpay_payment_url(
+                    order_id=str(mock_order.id),
+                    consumer_id=str(mock_order.consumer_id),
+                    client_ip="127.0.0.1",
+                )
+        assert exc_info.value.status_code == status.HTTP_409_CONFLICT
+
+    @pytest.mark.asyncio
+    async def test_create_vnpay_payment_url_410_cancelled_order(self) -> None:
+        """CANCELLED order → HTTP 410."""
+        mock_db = AsyncMock()
+        service = PaymentService(mock_db)
+
+        mock_order = MagicMock(spec=Order)
+        mock_order.id = uuid.uuid4()
+        mock_order.order_code = "EB20261118"
+        mock_order.total_amount = Decimal("10000.00")
+        mock_order.payment_method = PaymentMethod.VNPAY
+        mock_order.payment_status = PaymentStatus.PENDING
+        mock_order.status = OrderStatus.CANCELLED
+        mock_order.consumer_id = uuid.uuid4()
+
+        mock_order_repo = MagicMock()
+        mock_order_repo.get_by_id = AsyncMock(return_value=mock_order)
+        service.orders = mock_order_repo
+
+        with patch("app.services.payment_service.settings.VNP_HASH_SECRET", "test_secret"):
+            with pytest.raises(HTTPException) as exc_info:
+                await service.create_vnpay_payment_url(
+                    order_id=str(mock_order.id),
+                    consumer_id=str(mock_order.consumer_id),
+                    client_ip="127.0.0.1",
+                )
+        assert exc_info.value.status_code == status.HTTP_410_GONE
+
+
+# ==============================================================================
+# 6. Repeated Failed IPN & Stateless Return (T012 — Sandbox polish)
+# ==============================================================================
+
+
+class TestPaymentServiceRepeatedFailedIPN:
+    """Test repeated failed IPN idempotency and stateless return verification."""
+
+    @pytest.mark.asyncio
+    async def test_repeated_failed_ipn_returns_02_no_extra_stock_restore(self) -> None:
+        """Second failed IPN for same txn_ref returns 02 and does not call
+        atomic_increment_quantity again."""
+        mock_db = AsyncMock()
+        service = PaymentService(mock_db)
+
+        mock_order = MagicMock(spec=Order)
+        mock_order.id = uuid.uuid4()
+        mock_order.total_amount = Decimal("10000.00")
+        mock_order.order_code = "EB20261118"
+        mock_order.dish_id = uuid.uuid4()
+        mock_order.quantity = 5
+        mock_order.status = OrderStatus.CONFIRMED
+        mock_order.payment_method = PaymentMethod.VNPAY
+        mock_order.payment_status = PaymentStatus.PENDING
+        service.orders.get_by_order_code = AsyncMock(return_value=mock_order)
+
+        mock_payment_repo = MagicMock()
+        # First IPN created an unverified transaction; second IPN sees it.
+        mock_payment_repo.get_by_txn_ref = AsyncMock(
+            return_value=MagicMock(is_verified=False),
+        )
+        mock_payment_repo.get_verified_by_txn_ref = AsyncMock(return_value=None)
+        mock_payment_repo.create_transaction = AsyncMock(return_value=MagicMock())
+        service.payments = mock_payment_repo
+
+        mock_atomic_increment = AsyncMock(return_value=MagicMock())
+
+        params = {
+            "vnp_TxnRef": "EB20261118",
+            "vnp_Amount": "1000000",
+            "vnp_ResponseCode": "05",  # Failed
+        }
+        with (
+            patch("app.services.payment_service.settings.VNP_HASH_SECRET", "test_secret"),
+            patch("app.services.payment_service.distributed_lock") as mock_distributed_lock,
+            patch(
+                "app.services.payment_service.dish_repo.atomic_increment_quantity",
+                mock_atomic_increment,
+            ),
+        ):
+            lock_context = MagicMock()
+            lock_context.__aenter__ = AsyncMock(return_value=True)
+            lock_context.__aexit__ = AsyncMock(return_value=None)
+            mock_distributed_lock.return_value = lock_context
+
+            params["vnp_SecureHash"] = service._generate_vnpay_hash(params)
+            result = await service.process_vnpay_ipn(params)
+
+        # Failed IPN with existing (unverified) transaction → already processed (02)
+        assert result["RspCode"] == "02"
+        # No additional inventory restore for the duplicate
+        mock_atomic_increment.assert_not_called()
+
+    def test_verify_vnpay_return_valid_payload(self) -> None:
+        """verify_vnpay_return statelessly validates a correct payload."""
+        params = {
+            "vnp_TxnRef": "EB20261118",
+            "vnp_Amount": "1000000",
+            "vnp_ResponseCode": "00",
+        }
+        with patch("app.services.payment_service.settings.VNP_HASH_SECRET", "test_secret"):
+            signature = PaymentService._generate_vnpay_hash(params)
+            params["vnp_SecureHash"] = signature
+            is_valid, message, txn_ref = PaymentService.verify_vnpay_return(params)
+        assert is_valid is True
+        assert message == "Signature verified"
+        assert txn_ref == "EB20261118"
+
+    def test_verify_vnpay_return_invalid_signature(self) -> None:
+        """verify_vnpay_return rejects invalid signature."""
+        params = {
+            "vnp_TxnRef": "EB20261118",
+            "vnp_Amount": "1000000",
+            "vnp_ResponseCode": "00",
+            "vnp_SecureHash": "invalid_hash",
+        }
+        with patch("app.services.payment_service.settings.VNP_HASH_SECRET", "test_secret"):
+            is_valid, message, txn_ref = PaymentService.verify_vnpay_return(params)
+        assert is_valid is False
+        assert message == "Invalid signature"
+        assert txn_ref == "EB20261118"
+
+    def test_verify_vnpay_return_missing_txn_ref(self) -> None:
+        """verify_vnpay_return rejects missing vnp_TxnRef."""
+        params = {
+            "vnp_Amount": "1000000",
+            "vnp_ResponseCode": "00",
+        }
+        is_valid, message, txn_ref = PaymentService.verify_vnpay_return(params)
+        assert is_valid is False
+        assert message == "Missing transaction reference"
+        assert txn_ref == ""

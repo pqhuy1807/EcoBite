@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime, time
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 import pytest
 from fastapi import HTTPException
@@ -319,3 +319,324 @@ async def test_dish_service_rejects_missing_dish_and_excess_quantity(
         await service.update_dish_quantity(dish.id, 2)
 
     assert excess.value.status_code == 422
+
+
+# --------------------------------------------------------------------- #
+# Regression test for T033 — wall-clock persistence bug in _build_dish() #
+# --------------------------------------------------------------------- #
+
+
+async def test_build_dish_rescue_price_always_fifty_percent(
+    store_partner, db_session: AsyncSession
+) -> None:
+    """T033: _build_dish() must persist rescue_price = 50% canonical price
+    even when created during the final 45-minute rush window.
+
+    The rush window only affects serialize_dish().current_price (dynamic),
+    never the stored rescue_price field.
+    """
+    item = await _create_menu_item(db_session, store_partner["store"])
+    service = DishService(db_session)
+
+    # Pickup window 14:00-15:00, "now" 14:30 -> inside the 45-min rush window.
+    created = await service.create_surplus_dish(
+        item.id,
+        {
+            "pickup_start_time": time(14, 0),
+            "pickup_end_time": time(15, 0),
+            "total_quantity": 5,
+        },
+    )
+
+    # rescue_price stored in DB must remain canonical 50% (25000),
+    # NOT the 70% rush price (15000), despite being inside rush window.
+    original_price = Decimal("45000")
+    expected_rescue = (original_price * Decimal("0.50")).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    assert created["rescue_price"] == expected_rescue
+    assert created["rescue_price"] == Decimal("22500")
+
+
+async def test_build_dish_rescue_price_override_persists(
+    store_partner, db_session: AsyncSession
+) -> None:
+    """T033: override_discounted_price must persist as rescue_price regardless
+    of rush-window timing."""
+    item = await _create_menu_item(db_session, store_partner["store"])
+    service = DishService(db_session)
+
+    created = await service.create_surplus_dish(
+        item.id,
+        {
+            "pickup_start_time": time(14, 0),
+            "pickup_end_time": time(15, 0),
+            "total_quantity": 5,
+            "override_discounted_price": Decimal("18000"),
+        },
+    )
+
+    assert created["rescue_price"] == Decimal("18000")
+    assert created["override_discounted_price"] == Decimal("18000")
+
+
+# --------------------------------------------------------------------- #
+# W8-T006 — Direct dish_repo coverage (raise dish_repo.py from 59% → ≥85%) #
+# --------------------------------------------------------------------- #
+
+
+@pytest.mark.asyncio
+async def test_dish_repo_create_batch(store_partner, db_session: AsyncSession) -> None:
+    """create_batch persists multiple dishes in one transaction."""
+    from app.repositories import dish_repo
+
+    item = await _create_menu_item(db_session, store_partner["store"])
+    dishes = [
+        Dish(
+            store_id=store_partner["store"].id,
+            menu_item_id=item.id,
+            name="Dish A",
+            category=ItemCategory.RICE,
+            original_price=Decimal("50000"),
+            rescue_price=Decimal("25000"),
+            rule_discount_price=Decimal("15000"),
+            pickup_start_time=time(14, 0),
+            pickup_end_time=time(15, 0),
+            total_quantity=3,
+            remaining_quantity=3,
+            status=DishStatus.ACTIVE,
+        ),
+        Dish(
+            store_id=store_partner["store"].id,
+            menu_item_id=item.id,
+            name="Dish B",
+            category=ItemCategory.RICE,
+            original_price=Decimal("60000"),
+            rescue_price=Decimal("30000"),
+            rule_discount_price=Decimal("18000"),
+            pickup_start_time=time(14, 0),
+            pickup_end_time=time(15, 0),
+            total_quantity=2,
+            remaining_quantity=2,
+            status=DishStatus.ACTIVE,
+        ),
+    ]
+    created = await dish_repo.create_batch(db_session, dishes)
+    assert len(created) == 2
+    assert all(d.id is not None for d in created)
+
+
+@pytest.mark.asyncio
+async def test_dish_repo_list_active_by_store(store_partner, db_session: AsyncSession) -> None:
+    """list_active_by_store returns only ACTIVE dishes with remaining_quantity > 0."""
+    from app.repositories import dish_repo
+
+    item = await _create_menu_item(db_session, store_partner["store"])
+    active = Dish(
+        store_id=store_partner["store"].id,
+        menu_item_id=item.id,
+        name="Active Dish",
+        category=ItemCategory.RICE,
+        original_price=Decimal("50000"),
+        rescue_price=Decimal("25000"),
+        rule_discount_price=Decimal("15000"),
+        pickup_start_time=time(14, 0),
+        pickup_end_time=time(15, 0),
+        total_quantity=5,
+        remaining_quantity=5,
+        status=DishStatus.ACTIVE,
+    )
+    sold_out = Dish(
+        store_id=store_partner["store"].id,
+        menu_item_id=item.id,
+        name="Sold Out Dish",
+        category=ItemCategory.RICE,
+        original_price=Decimal("50000"),
+        rescue_price=Decimal("25000"),
+        rule_discount_price=Decimal("15000"),
+        pickup_start_time=time(14, 0),
+        pickup_end_time=time(15, 0),
+        total_quantity=5,
+        remaining_quantity=0,
+        status=DishStatus.SOLD_OUT,
+    )
+    db_session.add_all([active, sold_out])
+    await db_session.commit()
+
+    results = await dish_repo.list_active_by_store(db_session, store_partner["store"].id)
+    names = {d.name for d in results}
+    assert "Active Dish" in names
+    assert "Sold Out Dish" not in names
+
+
+@pytest.mark.asyncio
+async def test_dish_repo_update_quantity(store_partner, db_session: AsyncSession) -> None:
+    """update_quantity sets remaining_quantity and adjusts status."""
+    from app.repositories import dish_repo
+
+    item = await _create_menu_item(db_session, store_partner["store"])
+    dish = Dish(
+        store_id=store_partner["store"].id,
+        menu_item_id=item.id,
+        name="Qty Dish",
+        category=ItemCategory.RICE,
+        original_price=Decimal("50000"),
+        rescue_price=Decimal("25000"),
+        rule_discount_price=Decimal("15000"),
+        pickup_start_time=time(14, 0),
+        pickup_end_time=time(15, 0),
+        total_quantity=10,
+        remaining_quantity=10,
+        status=DishStatus.ACTIVE,
+    )
+    db_session.add(dish)
+    await db_session.commit()
+    await db_session.refresh(dish)
+
+    updated = await dish_repo.update_quantity(db_session, dish, 3)
+    assert updated.remaining_quantity == 3
+    assert updated.status == DishStatus.ACTIVE
+
+    updated = await dish_repo.update_quantity(db_session, updated, 0)
+    assert updated.remaining_quantity == 0
+    assert updated.status == DishStatus.SOLD_OUT
+
+    updated = await dish_repo.update_quantity(db_session, updated, 5)
+    assert updated.remaining_quantity == 5
+    assert updated.status == DishStatus.ACTIVE
+
+
+@pytest.mark.asyncio
+async def test_dish_repo_atomic_decrement_quantity_zero_or_negative(
+    store_partner, db_session: AsyncSession
+) -> None:
+    """atomic_decrement_quantity with quantity <= 0 returns None (line 84 guard)."""
+    from app.repositories import dish_repo
+
+    item = await _create_menu_item(db_session, store_partner["store"])
+    dish = Dish(
+        store_id=store_partner["store"].id,
+        menu_item_id=item.id,
+        name="Decr Dish",
+        category=ItemCategory.RICE,
+        original_price=Decimal("50000"),
+        rescue_price=Decimal("25000"),
+        rule_discount_price=Decimal("15000"),
+        pickup_start_time=time(14, 0),
+        pickup_end_time=time(15, 0),
+        total_quantity=5,
+        remaining_quantity=5,
+        status=DishStatus.ACTIVE,
+    )
+    db_session.add(dish)
+    await db_session.commit()
+    await db_session.refresh(dish)
+
+    result = await dish_repo.atomic_decrement_quantity(db_session, dish.id, 0)
+    assert result is None
+
+    result = await dish_repo.atomic_decrement_quantity(db_session, dish.id, -1)
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_dish_repo_atomic_increment_quantity_zero_or_negative(
+    store_partner, db_session: AsyncSession
+) -> None:
+    """atomic_increment_quantity with quantity <= 0 returns None (line 144 guard)."""
+    from app.repositories import dish_repo
+
+    item = await _create_menu_item(db_session, store_partner["store"])
+    dish = Dish(
+        store_id=store_partner["store"].id,
+        menu_item_id=item.id,
+        name="Incr Dish",
+        category=ItemCategory.RICE,
+        original_price=Decimal("50000"),
+        rescue_price=Decimal("25000"),
+        rule_discount_price=Decimal("15000"),
+        pickup_start_time=time(14, 0),
+        pickup_end_time=time(15, 0),
+        total_quantity=5,
+        remaining_quantity=5,
+        status=DishStatus.ACTIVE,
+    )
+    db_session.add(dish)
+    await db_session.commit()
+    await db_session.refresh(dish)
+
+    result = await dish_repo.atomic_increment_quantity(db_session, dish.id, 0)
+    assert result is None
+
+    result = await dish_repo.atomic_increment_quantity(db_session, dish.id, -2)
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_dish_repo_atomic_increment_quantity_not_found(
+    store_partner, db_session: AsyncSession
+) -> None:
+    """atomic_increment_quantity for non-existent dish returns None."""
+    from app.repositories import dish_repo
+
+    result = await dish_repo.atomic_increment_quantity(db_session, uuid.uuid4(), 1)
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_dish_repo_deactivate_store_dishes(store_partner, db_session: AsyncSession) -> None:
+    """deactivate_store_dishes sets all ACTIVE dishes of a store to INACTIVE."""
+    from app.repositories import dish_repo
+
+    item = await _create_menu_item(db_session, store_partner["store"])
+    active1 = Dish(
+        store_id=store_partner["store"].id,
+        menu_item_id=item.id,
+        name="Active 1",
+        category=ItemCategory.RICE,
+        original_price=Decimal("50000"),
+        rescue_price=Decimal("25000"),
+        rule_discount_price=Decimal("15000"),
+        pickup_start_time=time(14, 0),
+        pickup_end_time=time(15, 0),
+        total_quantity=5,
+        remaining_quantity=5,
+        status=DishStatus.ACTIVE,
+    )
+    active2 = Dish(
+        store_id=store_partner["store"].id,
+        menu_item_id=item.id,
+        name="Active 2",
+        category=ItemCategory.RICE,
+        original_price=Decimal("50000"),
+        rescue_price=Decimal("25000"),
+        rule_discount_price=Decimal("15000"),
+        pickup_start_time=time(14, 0),
+        pickup_end_time=time(15, 0),
+        total_quantity=5,
+        remaining_quantity=5,
+        status=DishStatus.ACTIVE,
+    )
+    already_inactive = Dish(
+        store_id=store_partner["store"].id,
+        menu_item_id=item.id,
+        name="Inactive",
+        category=ItemCategory.RICE,
+        original_price=Decimal("50000"),
+        rescue_price=Decimal("25000"),
+        rule_discount_price=Decimal("15000"),
+        pickup_start_time=time(14, 0),
+        pickup_end_time=time(15, 0),
+        total_quantity=5,
+        remaining_quantity=5,
+        status=DishStatus.INACTIVE,
+    )
+    db_session.add_all([active1, active2, already_inactive])
+    await db_session.commit()
+
+    count = await dish_repo.deactivate_store_dishes(db_session, store_partner["store"].id)
+    assert count == 2
+
+    # Verify they are now INACTIVE
+    results = await dish_repo.list_active_by_store(db_session, store_partner["store"].id)
+    assert len(results) == 0
