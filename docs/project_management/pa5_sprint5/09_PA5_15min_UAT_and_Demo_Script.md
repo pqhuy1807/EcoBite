@@ -18,18 +18,17 @@
 | ↳ **Journey 3A:** Rescue Order, Cancel/Payment Guard & Dynamic QR Handover (`UC-08`, `UC-09`, `UC-10`) | `07:30 – 09:30` | `02:00` | **Tony** | `/` đặt đơn (khóa Method A, trừ kho nguyên tử, anti-overselling) → `/orders` (hủy đơn chưa trả, khóa hủy đơn `PAID`, khóa QR đơn `VNPAY PENDING`, mở QR HMAC-SHA256) → `/store/verify-qr` (quét lần 1 `COMPLETED`, lần 2 chặn Replay) | `UAT-CON-04..07`, `UAT-PRT-06`, `UAT-RES-04` (**6 ca**) |
 | ↳ **Journey 3B:** Verified Review & Green Points / Vouchers (`UC-11`) | `09:30 – 10:45` | `01:15` | **Thịnh** | `/orders` → đánh giá 5 sao (`ReviewModal`, chỉ cho đơn `COMPLETED`) → `/green-points` (Điểm Xanh `+25đ/suất`, CO₂e, Eco-Rank, đổi Voucher) | `UAT-CON-08` (**1 ca**) |
 | ↳ **Resilience & QA Gate Summary** | `10:45 – 12:00` | `01:15` | **Tony** | Minh họa tắt/sai `GEMINI_API_KEY` (AI-1 `503` gợi ý nhập tay, AI-2 fallback `200 OK` giữ nguyên SQL filter) + tổng kết kết quả QA (`710` BE / `118` FE / `50` functional cases) | *(minh họa `UAT-RES-01..04`)* |
-| **3. Technical Overview** *(2–3 phút)* | | **Tổng `02:45`** | | | |
-| ↳ **Tech Stack & C4 Architecture** | `12:00 – 13:30` | `01:30` | **Phúc** | Mở trực tiếp C4 Level 1–3 trong [`reportPA4.md`](../../../report/PA4-Group05/reportPA4.md), giải thích Docker 4-service, 3-tier `Router→Service→Repo`, Atomic Lock & SQL Hard Filter | — |
-| ↳ **Spec-Kit Process & Wrap-up** | `13:30 – 14:45` | `01:15` | **Huy** | Mở `.specify/` (`constitution.md v1.2.0`), `specs/001`–`009`, `AGENTS.md` — cách Spec Kit + 4 Quality Gates dẫn dắt phát triển (ví dụ Spec `008`) & lời kết | — |
-| **TỔNG CỘNG** | **`00:00 – 14:45`** | **`14:45`** | **4 thành viên** | Đệm ~15 giây chuyển cảnh khi ghép video → **đúng chuẩn ~15:00** | **26 / 26 UAT cases** |
+| **3. Technical Overview** *(2–3 phút)* | | **Tổng `02:15`** | | | |
+| ↳ **Tech Stack, C4 Architecture & Wrap-up** | `12:00 – 14:15` | `02:15` | **Phúc** | Mở trực tiếp C4 Level 1–3 trong [`reportPA4.md`](../../../report/PA4-Group05/reportPA4.md) và [`docker-compose.yml`](../../../docker-compose.yml), giải thích Docker 4-service, 3-tier `Router→Service→Repo`, Atomic Lock, SQL Hard Filter & lời kết | — |
+| **TỔNG CỘNG** | **`00:00 – 14:15`** | **`14:15`** | **4 thành viên** | Đệm ~15–30 giây chuyển cảnh khi ghép video → **đúng chuẩn ~14:30 – 15:00** | **26 / 26 UAT cases** |
 
 ### Cân bằng Khối lượng theo Thành viên
 
 | Thành viên | Mã SV | Tổng thời lượng quay | Số ca UAT phụ trách | Danh sách clip cần giao |
 | :--- | :---: | :---: | :---: | :--- |
-| **Phùng Quốc Huy** | `24127402` | `04:15` | `4` (`UAT-PRT-04, 05`, `UAT-RES-01, 02`) | `01_huy_intro.mp4`, `03_huy_ai1_quickpost.mp4`, `08_huy_speckit_wrapup.mp4` |
+| **Phùng Quốc Huy** | `24127402` | `03:00` | `4` (`UAT-PRT-04, 05`, `UAT-RES-01, 02`) | `01_huy_intro.mp4`, `03_huy_ai1_quickpost.mp4` |
 | **Võ Ngọc Thịnh** | `24127246` | `04:00` | `7` (`UAT-ADM-01..03`, `UAT-PRT-01..03`, `UAT-CON-08`) | `02_thinh_kyc_menu_dish.mp4`, `06_thinh_review_greenpoints.mp4` |
-| **Đặng Trọng Phúc** | `24127495` | `03:15` | `9` (`UAT-CON-01..03`, `UAT-CON-09`, `UAT-ALG-01..04`, `UAT-RES-03`) | `04_phuc_ai2_radar_allergen.mp4`, `07_phuc_tech_c4.mp4` |
+| **Đặng Trọng Phúc** | `24127495` | `04:00` | `9` (`UAT-CON-01..03`, `UAT-CON-09`, `UAT-ALG-01..04`, `UAT-RES-03`) | `04_phuc_ai2_radar_allergen.mp4`, `07_phuc_tech_c4.mp4` |
 | **Đàng Thế Tony** | `24127561` | `03:15` | `6` (`UAT-CON-04..07`, `UAT-PRT-06`, `UAT-RES-04`) | `05_tony_order_qr_handover.mp4`, `06b_tony_resilience_qa.mp4` *(gộp sau clip 06)* |
 
 ---
@@ -73,7 +72,7 @@ Kiểm tra trước khi quay: `http://localhost:8000/health` trả `{"status": "
 
 ---
 
-### 👤 PHẦN CỦA PHÙNG QUỐC HUY (`24127402`) — Tổng `04:15` | 4 UAT cases
+### 👤 PHẦN CỦA PHÙNG QUỐC HUY (`24127402`) — Tổng `03:00` | 4 UAT cases
 
 #### 🎬 Clip 01 — Brief Introduction (`00:00 – 01:30` | `01:30`)
 - **Màn hình:** Mở sẵn trang chủ `http://localhost:3000/` (Radar bản đồ TP.HCM với ghim quán & thẻ món ăn giảm giá) — **không cần PowerPoint**.
@@ -100,13 +99,6 @@ Kiểm tra trước khi quay: `http://localhost:8000/health` trả `{"status": "
   3. *(1:05 – 1:30 — `UAT-PRT-05` Upload Validation):* Thử upload 1 file `.txt` bất kỳ vào ô âm thanh → chỉ ra hệ thống báo lỗi rõ (`415` chỉ chấp nhận `.m4a/.mp3/.wav/.webm`), không crash `500`, không tốn quota AI. Chuyển lời sang Phúc cho Journey 2B.
      - 📸 *Chụp `UAT-PRT-05.png` (thông báo lỗi định dạng không hỗ trợ).*
 - **Ghi chú UAT `UAT-RES-01..02`:** Thực hiện kiểm thử tắt/xóa `GEMINI_API_KEY` (hoặc đối chiếu cùng Tony ở Clip 06b) → chụp log/UI trả `503` gợi ý nhập tay (`UAT-RES-01.png`, `UAT-RES-02.png`).
-
-#### 🎬 Clip 08 — Spec-Kit Development Workflow & Wrap-up (`13:30 – 14:45` | `01:15`)
-- **Màn hình:** Mở VS Code / GitHub repo hiển thị cây thư mục `.specify/`, `specs/` (`001`–`009`), [`AGENTS.md`](../../../AGENTS.md) và [`specs/008-ai1-evidence-verification-ablation/`](../../../specs/008-ai1-evidence-verification-ablation/).
-- **Lời thoại & Ý chính (75 giây):**
-  1. **Spec Kit Workflow (~45s):** Giới thiệu mô hình **Spec-Driven Development** của nhóm: mọi tính năng đều đi qua chuỗi `.specify/memory/constitution.md` (`v1.2.0` — 8 Guardrails bất khả xâm phạm) → `spec.md` → `plan.md` → `tasks.md` → TDD Implement → 4 Quality Gates (`ruff`, `mypy`, `pytest`, `tsc`/`vitest`) trên **10 gói Spec Kit** (`specs/001`–`009`).
-  2. **Minh họa thực tế (~20s):** Lấy ví dụ **Spec 008** (bộ kiểm chứng bằng chứng dị ứng tất định `evidence_span` + thí nghiệm ablation 60 ca đạt `99.32%` allergen recall & `95.89%` 2-tier accuracy) cho thấy Spec Kit không chỉ để viết tài liệu mà giúp kiểm soát chất lượng AI/code chặt chẽ.
-  3. **Wrap-up (~10s):** Cảm ơn thầy/cô và kết thúc video.
 
 ---
 
@@ -144,7 +136,7 @@ Kiểm tra trước khi quay: `http://localhost:8000/health` trả `{"status": "
 
 ---
 
-### 👤 PHẦN CỦA ĐẶNG TRỌNG PHÚC (`24127495`) — Tổng `03:15` | 9 UAT cases
+### 👤 PHẦN CỦA ĐẶNG TRỌNG PHÚC (`24127495`) — Tổng `04:00` | 9 UAT cases
 
 #### 🎬 Clip 04 — Journey 2B: Consumer Auth, Preferences, PostGIS Radar & AI-2 Allergen Safety (`05:45 – 07:30` | `01:45`)
 - **UAT cases thực hiện & chụp ảnh:** `UAT-CON-01`, `UAT-CON-02`, `UAT-CON-03`, `UAT-CON-09`, `UAT-ALG-01`, `UAT-ALG-02`, `UAT-ALG-03`, `UAT-ALG-04` *(+ chụp/kiểm chứng `UAT-RES-03`)*.
@@ -166,14 +158,15 @@ Kiểm tra trước khi quay: `http://localhost:8000/health` trả `{"status": "
      - 📸 *Chụp `UAT-CON-09.png`, `UAT-ALG-04.png`.*
 - **Ghi chú UAT `UAT-RES-03`:** Trước/sau khi quay, tắt `GEMINI_API_KEY` test 1 lượt gọi `/` và search → chụp `UAT-RES-03.png` (vẫn trả `200 OK` kèm badge fallback, vẫn lọc sạch đậu phộng).
 
-#### 🎬 Clip 07 — Technical Overview: Tech Stack & C4 Architecture (`12:00 – 13:30` | `01:30`)
+#### 🎬 Clip 07 — Technical Overview: Tech Stack, C4 Architecture & Wrap-up (`12:00 – 14:15` | `02:15`)
 - **Màn hình:** Mở trực tiếp file [`report/PA4-Group05/reportPA4.md`](../../../report/PA4-Group05/reportPA4.md) (render Mermaid đẹp trên VS Code Preview hoặc GitHub) tại **Section B & Section C** (C4 Level 1 → Level 2 → Level 3) và lướt nhanh [`docker-compose.yml`](../../../docker-compose.yml).
-- **Lời thoại & Ý chính (90 giây):**
-  1. **Tech Stack & C4 Level 1–2 (~40s):** Next.js 14 App Router + TypeScript + TanStack Query + Leaflet; FastAPI async (Python 3.11) + SQLAlchemy 2.0 (`lazy="raise"`); **PostgreSQL 16 + PostGIS 3.4** (`Geography(srid=4326)` tính khoảng cách mét chuẩn); **Redis 7** (Distributed Lock + Cache 300s AI-2) đóng gói bằng **4-service Docker Compose**; tích hợp ngoài **Google Gemini 2.5 Flash** & **VNPay**.
-  2. **C4 Level 3 & 2 Thiết kế An toàn cốt lõi (~50s):**
+- **Lời thoại & Ý chính (135 giây):**
+  1. **Tech Stack & C4 Level 1–2 (~50s):** Next.js 14 App Router + TypeScript + TanStack Query + Leaflet; FastAPI async (Python 3.11) + SQLAlchemy 2.0 (`lazy="raise"`); **PostgreSQL 16 + PostGIS 3.4** (`Geography(srid=4326)` tính khoảng cách mét chuẩn); **Redis 7** (Distributed Lock + Cache 300s AI-2) đóng gói bằng **4-service Docker Compose**; tích hợp ngoài **Google Gemini 2.5 Flash** & **VNPay**.
+  2. **C4 Level 3 & 2 Thiết kế An toàn cốt lõi (~65s):**
      - Kiến trúc 3 tầng chặt chẽ `Router → Service → Repository` (`11` router, `13` bảng CSDL).
      - **Chống Overselling (Guardrail #4):** Redis `SET NX EX` lock + Lua release kết hợp SQL nguyên tử `UPDATE dishes SET remaining_quantity = remaining_quantity - qty WHERE id = :id AND remaining_quantity >= qty` (tự degrade an toàn về DB khi mất Redis).
-     - **An toàn Dị ứng 3 tầng (Guardrail #7):** Layer 1 lọc cứng 100% ở SQL `WHERE NOT EXISTS` trên cả `dishes.allergens` & `menu_items.base_allergens` → Layer 2 chấm điểm xác định → Layer 3 Gemini chỉ nhận danh sách đã lọc sạch để sinh lời bình. Chuyển lời sang Huy nói về Spec Kit.
+     - **An toàn Dị ứng 3 tầng (Guardrail #7):** Layer 1 lọc cứng 100% ở SQL `WHERE NOT EXISTS` trên cả `dishes.allergens` & `menu_items.base_allergens` → Layer 2 chấm điểm xác định → Layer 3 Gemini chỉ nhận danh sách đã lọc sạch để sinh lời bình.
+  3. **Wrap-up (~20s):** Tóm tắt lại giá trị cốt lõi của EcoBite (minh bạch *No Mystery Bags*, bảo vệ người dị ứng thực phẩm, giảm lãng phí cuối ca), cảm ơn thầy/cô và kết thúc video.
 
 ---
 
@@ -219,7 +212,7 @@ Kiểm tra trước khi quay: `http://localhost:8000/health` trả `{"status": "
 
 | Bước | Hành động | Người làm | Đầu ra |
 | :---: | :--- | :--- | :--- |
-| **1** | Mỗi người tự chạy UAT phần mình phụ trách, chụp ảnh lưu `docs/project_management/pa5_sprint5/uat_evidence/<UAT-ID>.png` và quay các clip `.mp4` đúng tên file | Cả 4 thành viên | `26` kết quả UAT + `9` clip rời |
+| **1** | Mỗi người tự chạy UAT phần mình phụ trách, chụp ảnh lưu `docs/project_management/pa5_sprint5/uat_evidence/<UAT-ID>.png` và quay các clip `.mp4` đúng tên file | Cả 4 thành viên | `26` kết quả UAT + `8` clip rời |
 | **2** | Cập nhật `Actual Result`, `Evidence`, `Status`, `Tester` & chữ ký vào [`04_PA5_UAT_Signoff_and_Demo_Script.md`](./04_PA5_UAT_Signoff_and_Demo_Script.md) | Tony tổng hợp, 4 người xác nhận | Bảng UAT `26` ca đồng bộ, hết mâu thuẫn với `02` & `03` |
-| **3** | Ghép 9 clip theo đúng thứ tự (`01 → 02 → 03 → 04 → 05 → 06 → 06b → 07 → 08`), thêm title card nhỏ 1–2s giữa 3 phần lớn (Intro / Live Demo / Technical Overview), kiểm tra tổng thời lượng `14:30 – 15:30` | Thịnh hoặc Huy | Video Demo cuối kỳ `EcoBite_Group05_PA5_Demo.mp4` (1080p) |
+| **3** | Ghép 8 clip theo đúng thứ tự (`01 → 02 → 03 → 04 → 05 → 06 → 06b → 07`), thêm title card nhỏ 1–2s giữa 3 phần lớn (Intro / Live Demo / Technical Overview), kiểm tra tổng thời lượng `14:15 – 15:00` | Thịnh hoặc Huy | Video Demo cuối kỳ `EcoBite_Group05_PA5_Demo.mp4` (1080p) |
 | **4** | Kiểm tra lần cuối không lộ secret/API key trên bất kỳ khung hình nào, xuất báo cáo `PA5.md`/`.pdf` và gắn tag `v1.0.0` | Huy (PM) + Tony | Gói nộp PA5 hoàn chỉnh |
